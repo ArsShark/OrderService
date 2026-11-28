@@ -67,6 +67,27 @@ host or port, and no profile file holds a credential (`SpringProfilesTest` check
 defaults of the `docker` profile are the service names of the Compose file of the whole system;
 the Compose file of this repository overrides the two addresses, see below.
 
+## Health probes
+
+The service exposes the two probes of Kubernetes (Spring Boot Actuator) on the application
+port. They need no token, because the kubelet has none, and they answer only
+`{"status":"UP"}` or a failure, never details.
+
+| Path | 200 when | A failure means | Used for |
+|------|----------|-----------------|----------|
+| `GET /actuator/health/liveness` | the application itself is not broken | restart the container | `livenessProbe`, `startupProbe` |
+| `GET /actuator/health/readiness` | the application accepts traffic **and** PostgreSQL answers | send no requests here | `readinessProbe` |
+
+- **Liveness never looks at a store.** An outage of PostgreSQL must not restart the pods: a
+  restart would not repair it.
+- **Readiness includes PostgreSQL**, because the service cannot answer without it. The User Service is not part of it (an order is returned without its owner when the User Service is down, behind the circuit breaker), and neither is Kafka (the listener reconnects by itself, and the consumer of the events is idempotent).
+- Only these two paths are open (`GET` only). Every other path of Actuator, `/actuator/health`
+  included, is not exposed and is denied by the security chain like any unknown path. The
+  Gateway does not route `/actuator`.
+- The health check of a store has no timeout of its own: when the store hangs, the call hangs
+  until the connection fails. In Kubernetes the `timeoutSeconds` of the probe ends it (the pod
+  becomes not ready), but the thread that served the call stays blocked until then.
+
 ## Run locally
 
 Start PostgreSQL (port 5435, because 5432 may be taken by a native installation):
