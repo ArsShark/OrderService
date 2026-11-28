@@ -54,6 +54,28 @@ spring:
       # started, the topic is missing until the next start: the listener waits for it instead of
       # stopping.
       missing-topics-fatal: false
+management:
+  # Only the probes of Kubernetes: the health endpoint on the application port, without details.
+  # SecurityConfig opens exactly /actuator/health/liveness and /actuator/health/readiness (GET,
+  # no token); everything else of Actuator is not exposed, and the chain denies it anyway.
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        # Liveness answers "should the container be restarted": only the state of the application
+        # itself, never a store (an outage of PostgreSQL must not restart the pods).
+        liveness:
+          include: livenessState
+        # Readiness answers "should the Service send requests here": the application accepts
+        # traffic and its own store answers. Nothing else is checked on purpose.
+        readiness:
+          include: readinessState,db
 server:
   port: ${SERVER_PORT:8083}
   # The services are reachable only inside the network, so they may trust the X-Forwarded-*

@@ -39,6 +39,12 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * cannot open a method by accident. Whose order it is, is decided by the order service from the
  * caller built out of the token, not here.
  *
+ * <p>The two probes of Kubernetes, {@code GET /actuator/health/liveness} and
+ * {@code GET /actuator/health/readiness}, need no token: the kubelet has none. They answer
+ * only {@code {"status":"UP"}} or a failure, with no details (see {@code application.yml});
+ * every other path of Actuator is closed like any unknown path. The Gateway does not route
+ * them.
+ *
  * <p>The ERROR dispatch is permitted: when the servlet container forwards a failed request to
  * the error page, that internal forward must not be denied again, otherwise the client would
  * see 401 or 403 instead of the real status. A direct request to {@code /error} is a normal
@@ -88,6 +94,9 @@ public class SecurityConfig {
                 .jwtAuthenticationConverter(jwtConverter)))
         .authorizeHttpRequests(requests -> requests
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+            // Probes of Kubernetes: no token, no details.
+            .requestMatchers(HttpMethod.GET, "/actuator/health/liveness",
+                "/actuator/health/readiness").permitAll()
             // Items: everybody with a role reads, only an admin changes.
             .requestMatchers(HttpMethod.GET, "/api/items", "/api/items/*")
             .hasAnyRole(ADMIN, USER)
