@@ -24,8 +24,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 /**
  * An order of one user. The user lives in another service, so {@code userId} is a plain value
- * without a foreign key, and {@code userEmail} is a copy of the email from the token: the lookup
- * of the user in the User Service is done by email.
+ * without a foreign key; the Order Service asks the User Service for the profile by that id.
  *
  * <p>Deleted orders stay in the table with {@code deleted = true}. The restriction below hides
  * them from every query and from {@code find} of this entity.
@@ -45,9 +44,6 @@ public class Order extends AuditableEntity {
 
   @Column(name = "user_id", nullable = false)
   private Long userId;
-
-  @Column(name = "user_email", nullable = false, length = 255)
-  private String userEmail;
 
   /**
    * Status of the order. There is no setter: the status changes only through {@link #cancel()},

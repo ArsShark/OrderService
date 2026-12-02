@@ -74,12 +74,10 @@ public class OrderService {
   @Transactional
   public OrderResponse create(Caller caller, OrderRequest request) {
     Objects.requireNonNull(caller.userId(), "an order needs the id of its owner");
-    Objects.requireNonNull(caller.email(), "an order needs the email of its owner");
     Map<Long, Item> items = loadItems(request.items());
 
     Order order = new Order();
     order.setUserId(caller.userId());
-    order.setUserEmail(caller.email());
     for (OrderItemRequest line : request.items()) {
       Item item = items.get(line.itemId());
       order.addItem(orderMapper.toLine(line, item, item.getPrice()));

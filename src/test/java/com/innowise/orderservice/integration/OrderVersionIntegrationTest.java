@@ -124,7 +124,6 @@ class OrderVersionIntegrationTest extends AbstractIntegrationTest {
   private Order newOrder(long itemId) {
     Order order = new Order();
     order.setUserId(7L);
-    order.setUserEmail(OWNER_EMAIL);
     order.setTotalPrice(new BigDecimal("49.90"));
     order.addItem(newLine(itemId));
     return order;

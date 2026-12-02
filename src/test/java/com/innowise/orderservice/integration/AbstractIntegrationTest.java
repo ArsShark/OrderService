@@ -77,7 +77,7 @@ abstract class AbstractIntegrationTest {
     .expiresAt(TestTokens.ISSUED_AT.plus(Duration.ofDays(3650)))
     .build();
 
-  /** The email of the owner of the orders that the helpers insert. */
+  /** The email that the stub of the User Service reports for the owner of the orders. */
   protected static final String OWNER_EMAIL = "buyer@example.com";
 
   /**
@@ -157,10 +157,10 @@ abstract class AbstractIntegrationTest {
   protected long insertOrder(long userId, String status, String totalPrice) {
     Long id = jdbcTemplate.queryForObject(
       """
-        INSERT INTO orders (user_id, user_email, status, total_price)
-        VALUES (?, ?, ?, ?) RETURNING id
+        INSERT INTO orders (user_id, status, total_price)
+        VALUES (?, ?, ?) RETURNING id
         """,
-      Long.class, userId, OWNER_EMAIL, status, new BigDecimal(totalPrice));
+      Long.class, userId, status, new BigDecimal(totalPrice));
     return Objects.requireNonNull(id);
   }
 

@@ -37,9 +37,8 @@ import org.springframework.data.domain.Sort;
  */
 class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
 
-  private static final String OTHER_EMAIL = "other@example.com";
-  private static final Caller OWNER = new Caller(7L, OWNER_EMAIL, false);
-  private static final Caller STRANGER = new Caller(8L, OTHER_EMAIL, false);
+  private static final Caller OWNER = new Caller(7L, false);
+  private static final Caller STRANGER = new Caller(8L, false);
   private static final OrderFilter ANY = new OrderFilter(null, null, null, null);
 
   @Autowired
@@ -49,7 +48,7 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
   private DataSource dataSource;
 
   @Test
-  void anOrderComesWithItsOwnerAndTheCallCarriesTheKeyAndTheEmail() {
+  void anOrderComesWithItsOwnerAndTheCallCarriesTheKeyAndTheUserId() {
     long keyboard = insertItem("Keyboard", "49.90");
     UserServiceStub.respondWithUser(OWNER_EMAIL, 7, "Anna", "Petrova");
 
@@ -62,8 +61,8 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
       () -> assertEquals(1, UserServiceStub.requestsReceived()),
       () -> assertEquals(UserServiceStub.KEY,
         UserServiceStub.requests().get(0).getHeader("X-Internal-Key")),
-      () -> assertEquals(OWNER_EMAIL,
-        UserServiceStub.requests().get(0).queryParameter("email").firstValue()));
+      () -> assertEquals(UserServiceStub.pathOf(7),
+        UserServiceStub.requests().get(0).getUrl()));
   }
 
   @Test
@@ -84,7 +83,7 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
   @Test
   void anOwnerWithoutAProfileIsAnAnswerAndNotAFailure() {
     long keyboard = insertItem("Keyboard", "49.90");
-    // No stub: the stub server answers 404, which means "nobody has this email".
+    // No stub: the stub server answers 404, which means "nobody has this id".
 
     OrderDetailsResponse details = facade.create(OWNER, request(keyboard));
 
@@ -132,7 +131,7 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
   void aPageAsksTheUserServiceOnceForEveryDistinctOwner() {
     long keyboard = insertItem("Keyboard", "49.90");
     UserServiceStub.respondWithUser(OWNER_EMAIL, 7, "Anna", "Petrova");
-    UserServiceStub.respondWithUser(OTHER_EMAIL, 8, "Boris", "Ivanov");
+    UserServiceStub.respondWithUser("other@example.com", 8, "Boris", "Ivanov");
     facade.create(OWNER, request(keyboard));
     facade.create(OWNER, request(keyboard));
     facade.create(STRANGER, request(keyboard));

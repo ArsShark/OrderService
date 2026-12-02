@@ -33,7 +33,7 @@ class OrderMapperTest {
   void toResponseMapsTheOrderWithItsLines() {
     Item keyboard = TestEntities.item(3L, "Keyboard", "59.90");
     Item mouse = TestEntities.item(4L, "Mouse", "19.90");
-    Order order = TestEntities.order(12L, 7L, "buyer@example.com",
+    Order order = TestEntities.order(12L, 7L,
       TestEntities.line(keyboard, 2, "49.90"),
       TestEntities.line(mouse, 1, "19.90"));
 
@@ -42,7 +42,6 @@ class OrderMapperTest {
     assertAll(
       () -> assertEquals(12L, response.id()),
       () -> assertEquals(7L, response.userId()),
-      () -> assertEquals("buyer@example.com", response.userEmail()),
       () -> assertEquals(OrderStatus.PENDING, response.status()),
       () -> assertEquals(new BigDecimal("119.70"), response.totalPrice()),
       () -> assertEquals(TestEntities.CREATED_AT, response.createdAt()),
@@ -57,17 +56,18 @@ class OrderMapperTest {
   @Test
   void theLineShowsThePriceOfTheOrderNotTheCurrentPriceOfTheItem() {
     Item keyboard = TestEntities.item(3L, "Keyboard", "59.90");
-    Order order = TestEntities.order(12L, 7L, "buyer@example.com",
+    Order order = TestEntities.order(12L, 7L,
       TestEntities.line(keyboard, 1, "49.90"));
 
     assertEquals(new BigDecimal("49.90"), mapper.toResponse(order).items().get(0).unitPrice());
   }
 
   @Test
-  void theEmailIsNotPartOfTheStringForm() {
-    Order order = TestEntities.order(12L, 7L, "buyer@example.com");
+  void theStringFormHasNoLinesOfTheOrder() {
+    Item keyboard = TestEntities.item(3L, "Keyboard", "59.90");
+    Order order = TestEntities.order(12L, 7L, TestEntities.line(keyboard, 1, "49.90"));
 
-    assertFalse(mapper.toResponse(order).toString().contains("buyer"));
+    assertFalse(mapper.toResponse(order).toString().contains("Keyboard"));
   }
 
   @Test
@@ -87,7 +87,7 @@ class OrderMapperTest {
   @Test
   void toDetailsKeepsTheOrderAndAddsTheOwner() {
     Item keyboard = TestEntities.item(3L, "Keyboard", "59.90");
-    OrderResponse order = mapper.toResponse(TestEntities.order(12L, 7L, "buyer@example.com",
+    OrderResponse order = mapper.toResponse(TestEntities.order(12L, 7L,
       TestEntities.line(keyboard, 2, "49.90")));
     UserInfo owner = new UserInfo(7L, "Anna", "Petrova", "buyer@example.com");
 
@@ -108,7 +108,7 @@ class OrderMapperTest {
 
   @Test
   void toDetailsWithoutAnOwnerKeepsTheFlag() {
-    OrderResponse order = mapper.toResponse(TestEntities.order(12L, 7L, "buyer@example.com"));
+    OrderResponse order = mapper.toResponse(TestEntities.order(12L, 7L));
 
     OrderDetailsResponse gone = mapper.toDetails(order, null, true);
     OrderDetailsResponse unavailable = mapper.toDetails(order, null, false);

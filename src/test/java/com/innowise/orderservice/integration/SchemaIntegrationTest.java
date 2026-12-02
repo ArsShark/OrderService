@@ -47,7 +47,6 @@ class SchemaIntegrationTest extends AbstractIntegrationTest {
     assertEquals(Map.of(
       "id", "bigint",
       "user_id", "bigint",
-      "user_email", "character varying(255)",
       "status", "character varying(20)",
       "total_price", "numeric(12,2)",
       "deleted", "boolean",
@@ -120,8 +119,8 @@ class SchemaIntegrationTest extends AbstractIntegrationTest {
   void defaultsFillTheColumnsThatTheApplicationDoesNotSet() {
     long itemId = insertItem("Keyboard", "49.90");
     long orderId = jdbcTemplate.queryForObject(
-      "INSERT INTO orders (user_id, user_email, total_price) VALUES (7, ?, 0) RETURNING id",
-      Long.class, OWNER_EMAIL);
+      "INSERT INTO orders (user_id, total_price) VALUES (7, 0) RETURNING id",
+      Long.class);
 
     assertAll(
       () -> assertEquals(false, jdbcTemplate.queryForObject(

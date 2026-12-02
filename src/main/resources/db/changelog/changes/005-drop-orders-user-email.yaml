@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: drop-orders-user-email
+      author: arsshark
+      changes:
+        # The owner is looked up by user_id now, so the copy of the email is no longer needed
+        # (and a copy goes stale when the user changes the email).
+        - dropColumn:
+            tableName: orders
+            columnName: user_email

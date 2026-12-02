@@ -83,7 +83,7 @@ class OrderControllerTest {
     {"items": [{"itemId": 1, "quantity": 2}, {"itemId": 2, "quantity": 1}]}
     """;
 
-  private static final Caller BUYER = new Caller(7L, "buyer@example.com", false);
+  private static final Caller BUYER = new Caller(7L, false);
 
   @Autowired
   private MockMvc mockMvc;
@@ -162,7 +162,7 @@ class OrderControllerTest {
       .contentType(MediaType.APPLICATION_JSON)
       .content(VALID_ORDER_JSON)).andExpect(status().isCreated());
 
-    verify(orderFacade).create(eq(new Caller(1L, "admin@example.com", true)),
+    verify(orderFacade).create(eq(new Caller(1L, true)),
       any(OrderRequest.class));
   }
 
@@ -238,7 +238,7 @@ class OrderControllerTest {
 
   @Test
   void getByIdLetsAnAdminWithoutAProfileThrough() throws Exception {
-    when(orderFacade.getById(5L, new Caller(null, "admin@example.com", true)))
+    when(orderFacade.getById(5L, new Caller(null, true)))
       .thenReturn(order(5));
 
     mockMvc.perform(get("/api/orders/5").with(adminWithoutProfile()))
@@ -559,7 +559,7 @@ class OrderControllerTest {
     mockMvc.perform(delete("/api/orders/5").with(adminWithoutProfile()))
       .andExpect(status().isNoContent());
 
-    verify(orderFacade).delete(5L, new Caller(null, "admin@example.com", true));
+    verify(orderFacade).delete(5L, new Caller(null, true));
   }
 
   // ---- the chain in front of the controller

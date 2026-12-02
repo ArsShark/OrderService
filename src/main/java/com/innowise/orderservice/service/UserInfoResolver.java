@@ -21,9 +21,9 @@ import org.springframework.stereotype.Component;
  * because of the User Service: an order is worth showing without its owner, so a failure becomes
  * {@link UserLookup#unavailable()}.
  *
- * <p>For a list of emails every distinct email is asked once. The first failure of a call stops
- * the rest of that call: a User Service that hangs would otherwise cost one timeout per email, and
- * a page of 100 orders could wait for minutes. This class has no transaction on purpose: it makes
+ * <p>For a list of ids every distinct id is asked once. The first failure of a call stops the
+ * rest of that call: a User Service that hangs would otherwise cost one timeout per owner, and a
+ * page of 100 orders could wait for minutes. This class has no transaction on purpose: it makes
  * HTTP calls, and a transaction around them would hold a database connection.
  */
 @Component
@@ -40,36 +40,36 @@ public class UserInfoResolver {
     this.breaker = breaker;
   }
 
-  /** Looks one email up. */
-  public UserLookup lookup(String email) {
-    return lookup(List.of(email)).get(email);
+  /** Looks one owner up. */
+  public UserLookup lookup(Long userId) {
+    return lookup(List.of(userId)).get(userId);
   }
 
   /**
-   * Looks up every distinct email once.
+   * Looks up every distinct owner once.
    *
-   * @param emails the emails of the owners; duplicates are asked once
-   * @return the result for every distinct email, in the order of first appearance
+   * @param userIds the ids of the owners; duplicates are asked once
+   * @return the result for every distinct id, in the order of first appearance
    */
-  public Map<String, UserLookup> lookup(Collection<String> emails) {
-    Map<String, UserLookup> results = new LinkedHashMap<>();
+  public Map<Long, UserLookup> lookup(Collection<Long> userIds) {
+    Map<Long, UserLookup> results = new LinkedHashMap<>();
     boolean failed = false;
-    for (String email : new LinkedHashSet<>(emails)) {
+    for (Long userId : new LinkedHashSet<>(userIds)) {
       if (failed) {
-        results.put(email, UserLookup.unavailable());
+        results.put(userId, UserLookup.unavailable());
         continue;
       }
       try {
-        Optional<UserInfo> user = breaker.executeSupplier(() -> client.findByEmail(email));
-        results.put(email, user.map(UserLookup::found).orElseGet(UserLookup::notFound));
+        Optional<UserInfo> user = breaker.executeSupplier(() -> client.findById(userId));
+        results.put(userId, user.map(UserLookup::found).orElseGet(UserLookup::notFound));
       } catch (CallNotPermittedException e) {
         LOGGER.warn("The circuit breaker of the user service is open: no user data in the answer");
         failed = true;
-        results.put(email, UserLookup.unavailable());
+        results.put(userId, UserLookup.unavailable());
       } catch (UserServiceUnavailableException e) {
         // The client has logged the reason.
         failed = true;
-        results.put(email, UserLookup.unavailable());
+        results.put(userId, UserLookup.unavailable());
       }
     }
     return results;

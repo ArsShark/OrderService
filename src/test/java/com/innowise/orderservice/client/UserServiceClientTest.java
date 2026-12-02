@@ -43,7 +43,8 @@ import org.springframework.web.client.RestClient;
 class UserServiceClientTest {
 
   private static final String KEY = "unit-test-key";
-  private static final String PATH = "/internal/users/by-email";
+  private static final long USER_ID = 7L;
+  private static final String PATH = "/internal/users/7";
   private static final String EMAIL = "anna.petrova@example.com";
 
   @RegisterExtension
@@ -59,36 +60,35 @@ class UserServiceClientTest {
   }
 
   @Test
-  void findsTheProfileAndSendsTheKeyAndTheEmail() {
-    userService.stubFor(get(urlPathEqualTo(PATH)).withQueryParam("email", equalTo(EMAIL))
-      .willReturn(okJson(profileJson(7, EMAIL))));
+  void findsTheProfileByItsIdAndSendsTheKey() {
+    userService.stubFor(get(urlPathEqualTo(PATH)).willReturn(okJson(profileJson(7, EMAIL))));
 
-    Optional<UserInfo> found = client.findByEmail(EMAIL);
+    Optional<UserInfo> found = client.findById(USER_ID);
 
     assertAll(
       () -> assertEquals(new UserInfo(7L, "Anna", "Petrova", EMAIL), found.orElseThrow()),
       () -> userService.verify(1, getRequestedFor(urlPathEqualTo(PATH))
-        .withHeader("X-Internal-Key", equalTo(KEY))
-        .withQueryParam("email", equalTo(EMAIL))));
+        .withHeader("X-Internal-Key", equalTo(KEY))));
   }
 
-  /** A plus sign must travel as %2B; a plain plus in a query string would arrive as a space. */
+  /** The id is part of the path: another id is another request. */
   @Test
-  void anEmailWithAPlusSignReachesTheServerIntact() {
-    String email = "anna+shop@example.com";
-    userService.stubFor(get(urlPathEqualTo(PATH)).withQueryParam("email", equalTo(email))
-      .willReturn(okJson(profileJson(8, email))));
+  void theIdIsPartOfThePath() {
+    userService.stubFor(get(urlPathEqualTo("/internal/users/8"))
+      .willReturn(okJson(profileJson(8, "boris@example.com"))));
 
-    assertEquals(8L, client.findByEmail(email).orElseThrow().id());
+    assertAll(
+      () -> assertEquals(8L, client.findById(8L).orElseThrow().id()),
+      () -> userService.verify(0, getRequestedFor(urlPathEqualTo(PATH))));
   }
 
   @Test
-  void nobodyWithThisEmailIsAnEmptyAnswerNotAnError() {
+  void nobodyWithThisIdIsAnEmptyAnswerNotAnError() {
     userService.stubFor(get(urlPathEqualTo(PATH))
       .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/problem+json")
         .withBody("{\"status\":404}")));
 
-    assertTrue(client.findByEmail(EMAIL).isEmpty());
+    assertTrue(client.findById(USER_ID).isEmpty());
   }
 
   @ParameterizedTest
@@ -97,28 +97,28 @@ class UserServiceClientTest {
     userService.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(status)));
 
     UserServiceUnavailableException thrown = assertThrows(UserServiceUnavailableException.class,
-      () -> client.findByEmail(EMAIL));
+      () -> client.findById(USER_ID));
 
-    assertFalse(thrown.getMessage().contains(EMAIL));
+    assertFalse(thrown.getMessage().contains("/internal"));
   }
 
   @Test
   void aBodyThatIsNotAProfileMeansTheServiceCannotHelp() {
     userService.stubFor(get(urlPathEqualTo(PATH)).willReturn(okJson("{}")));
 
-    assertThrows(UserServiceUnavailableException.class, () -> client.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> client.findById(USER_ID));
   }
 
   @Test
   void anEmptyBodyOrGarbageMeansTheServiceCannotHelp() {
     userService.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(200)));
-    assertThrows(UserServiceUnavailableException.class, () -> client.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> client.findById(USER_ID));
 
     userService.resetAll();
     userService.stubFor(get(urlPathEqualTo(PATH)).willReturn(
       aResponse().withStatus(200).withHeader("Content-Type", "application/json")
         .withBody("this is not json")));
-    assertThrows(UserServiceUnavailableException.class, () -> client.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> client.findById(USER_ID));
   }
 
   @Test
@@ -126,7 +126,7 @@ class UserServiceClientTest {
     userService.stubFor(get(urlPathEqualTo(PATH))
       .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
-    assertThrows(UserServiceUnavailableException.class, () -> client.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> client.findById(USER_ID));
   }
 
   @Test
@@ -138,7 +138,7 @@ class UserServiceClientTest {
     UserServiceClient offline = clientFor(
       String.format("http://localhost:%d", closedPort), Duration.ofSeconds(10));
 
-    assertThrows(UserServiceUnavailableException.class, () -> offline.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> offline.findById(USER_ID));
   }
 
   @Test
@@ -148,7 +148,7 @@ class UserServiceClientTest {
     UserServiceClient impatient = clientFor(userService.baseUrl(), Duration.ofMillis(500));
 
     long started = System.nanoTime();
-    assertThrows(UserServiceUnavailableException.class, () -> impatient.findByEmail(EMAIL));
+    assertThrows(UserServiceUnavailableException.class, () -> impatient.findById(USER_ID));
     Duration waited = Duration.ofNanos(System.nanoTime() - started);
 
     assertTrue(waited.compareTo(Duration.ofSeconds(4)) < 0,

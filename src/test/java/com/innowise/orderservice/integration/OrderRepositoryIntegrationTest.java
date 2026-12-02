@@ -188,7 +188,6 @@ class OrderRepositoryIntegrationTest extends AbstractIntegrationTest {
   private Order newOrder(long userId, long... itemIds) {
     Order order = new Order();
     order.setUserId(userId);
-    order.setUserEmail(OWNER_EMAIL);
     order.setTotalPrice(new BigDecimal("69.80"));
     for (long itemId : itemIds) {
       order.addItem(newLine(itemId));

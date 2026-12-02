@@ -10,7 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * Builds the {@link Caller} of the service layer from the verified access token.
  *
  * <p>The caller is the only thing the order service knows about the person who sends a request:
- * the id of the profile ({@code user_id}), the email and whether the role is {@code ADMIN}. They
+ * the id of the profile ({@code user_id}) and whether the role is {@code ADMIN}. They
  * come from the verified token and never from the request. Anything that is not a verified token
  * (another kind of authentication) is refused, so a mistake in the configuration closes the
  * door instead of opening it.
@@ -24,7 +24,6 @@ public final class Callers {
 
   private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
   private static final String USER_ID_CLAIM = "user_id";
-  private static final String EMAIL_CLAIM = "email";
 
   private Callers() {
   }
@@ -33,7 +32,7 @@ public final class Callers {
    * Builds the caller of an operation that works on orders by their id.
    *
    * @param authentication the authentication of the request
-   * @return the caller; {@code userId} and {@code email} are {@code null} when the token has none
+   * @return the caller; {@code userId} is {@code null} when the token has none
    * @throws AccessDeniedException if the authentication is not a verified access token
    */
   public static Caller from(Authentication authentication) {
@@ -41,21 +40,21 @@ public final class Callers {
     boolean admin = authentication.getAuthorities().stream()
         .map(GrantedAuthority::getAuthority)
         .anyMatch(ADMIN_AUTHORITY::equals);
-    return new Caller(userIdOf(jwt), emailOf(jwt), admin);
+    return new Caller(userIdOf(jwt), admin);
   }
 
   /**
    * Builds the caller of an operation that needs an owner: the token must carry the id of a
-   * profile and an email.
+   * profile.
    *
    * @param authentication the authentication of the request
-   * @return the caller with a user id and an email
+   * @return the caller with a user id
    * @throws AccessDeniedException if the authentication is not a verified access token, or the
-   *     token has no {@code user_id} or no {@code email}
+   *     token has no {@code user_id}
    */
   public static Caller owner(Authentication authentication) {
     Caller caller = from(authentication);
-    if (caller.userId() == null || caller.email() == null) {
+    if (caller.userId() == null) {
       throw new AccessDeniedException("The token has no profile");
     }
     return caller;
@@ -72,10 +71,5 @@ public final class Callers {
   private static Long userIdOf(Jwt jwt) {
     Object value = jwt.getClaim(USER_ID_CLAIM);
     return value instanceof Number number ? number.longValue() : null;
-  }
-
-  private static String emailOf(Jwt jwt) {
-    String email = jwt.getClaimAsString(EMAIL_CLAIM);
-    return email == null || email.isBlank() ? null : email;
   }
 }

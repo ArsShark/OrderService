@@ -35,7 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class UserInfoResolverTest {
 
-  private static final UserInfo ANNA = new UserInfo(7L, "Anna", "Petrova", "anna@example.com");
+  private static final UserInfo ANNA = new UserInfo(7L, "Anna", "Petrova", 7L);
 
   @Mock
   private UserServiceClient client;
@@ -52,24 +52,24 @@ class UserInfoResolverTest {
 
   @Test
   void aFoundProfileANobodyAndAFailureAreThreeDifferentResults() {
-    when(client.findByEmail("anna@example.com")).thenReturn(Optional.of(ANNA));
-    when(client.findByEmail("gone@example.com")).thenReturn(Optional.empty());
-    when(client.findByEmail("down@example.com")).thenThrow(new UserServiceUnavailableException());
+    when(client.findById(7L)).thenReturn(Optional.of(ANNA));
+    when(client.findById(9L)).thenReturn(Optional.empty());
+    when(client.findById(13L)).thenThrow(new UserServiceUnavailableException());
 
     assertAll(
-      () -> assertEquals(UserLookup.found(ANNA), resolver.lookup("anna@example.com")),
-      () -> assertEquals(UserLookup.notFound(), resolver.lookup("gone@example.com")),
-      () -> assertEquals(UserLookup.unavailable(), resolver.lookup("down@example.com")),
+      () -> assertEquals(UserLookup.found(ANNA), resolver.lookup(7L)),
+      () -> assertEquals(UserLookup.notFound(), resolver.lookup(9L)),
+      () -> assertEquals(UserLookup.unavailable(), resolver.lookup(13L)),
       () -> assertTrue(UserLookup.notFound().available()),
       () -> assertEquals(false, UserLookup.unavailable().available()));
   }
 
   @Test
-  void anUnknownEmailIsNeverCountedAsAFailure() {
-    when(client.findByEmail("gone@example.com")).thenReturn(Optional.empty());
+  void anUnknownIdIsNeverCountedAsAFailure() {
+    when(client.findById(9L)).thenReturn(Optional.empty());
 
     for (int i = 0; i < 10; i++) {
-      resolver.lookup("gone@example.com");
+      resolver.lookup(9L);
     }
 
     assertAll(
@@ -79,11 +79,11 @@ class UserInfoResolverTest {
 
   @Test
   void failuresOpenTheBreakerAndThenTheClientIsNotCalledAnyMore() {
-    when(client.findByEmail("down@example.com")).thenThrow(new UserServiceUnavailableException());
+    when(client.findById(13L)).thenThrow(new UserServiceUnavailableException());
 
-    UserLookup first = resolver.lookup("down@example.com");
-    UserLookup second = resolver.lookup("down@example.com");
-    UserLookup third = resolver.lookup("down@example.com");
+    UserLookup first = resolver.lookup(13L);
+    UserLookup second = resolver.lookup(13L);
+    UserLookup third = resolver.lookup(13L);
 
     assertAll(
       () -> assertEquals(CircuitBreaker.State.OPEN, breaker.getState()),
@@ -91,72 +91,72 @@ class UserInfoResolverTest {
       () -> assertEquals(UserLookup.unavailable(), second),
       () -> assertEquals(UserLookup.unavailable(), third),
       // The third call was refused by the breaker, without a call to the client.
-      () -> verify(client, times(2)).findByEmail("down@example.com"));
+      () -> verify(client, times(2)).findById(13L));
   }
 
   @Test
-  void anOpenBreakerAnswersEveryEmailOfAListWithoutAnyCall() {
+  void anOpenBreakerAnswersEveryOwnerOfAListWithoutAnyCall() {
     breaker.transitionToOpenState();
 
-    Map<String, UserLookup> results = resolver.lookup(List.of("a@example.com", "b@example.com"));
+    Map<Long, UserLookup> results = resolver.lookup(List.of(1L, 2L));
 
     assertAll(
-      () -> assertEquals(Map.of("a@example.com", UserLookup.unavailable(),
-        "b@example.com", UserLookup.unavailable()), results),
+      () -> assertEquals(Map.of(1L, UserLookup.unavailable(),
+        2L, UserLookup.unavailable()), results),
       () -> verifyNoInteractions(client));
   }
 
   @Test
   void goodProbesInTheHalfOpenStateCloseTheBreakerAgain() {
-    when(client.findByEmail("anna@example.com")).thenReturn(Optional.of(ANNA));
+    when(client.findById(7L)).thenReturn(Optional.of(ANNA));
     breaker.transitionToOpenState();
     breaker.transitionToHalfOpenState();
 
-    resolver.lookup("anna@example.com");
-    resolver.lookup("anna@example.com");
+    resolver.lookup(7L);
+    resolver.lookup(7L);
 
     assertEquals(CircuitBreaker.State.CLOSED, breaker.getState());
   }
 
   @Test
   void failedProbesInTheHalfOpenStateOpenTheBreakerAgain() {
-    when(client.findByEmail("down@example.com")).thenThrow(new UserServiceUnavailableException());
+    when(client.findById(13L)).thenThrow(new UserServiceUnavailableException());
     breaker.transitionToOpenState();
     breaker.transitionToHalfOpenState();
 
-    resolver.lookup("down@example.com");
-    resolver.lookup("down@example.com");
+    resolver.lookup(13L);
+    resolver.lookup(13L);
 
     assertEquals(CircuitBreaker.State.OPEN, breaker.getState());
   }
 
   @Test
   void theFirstFailureOfAListStopsTheRestOfTheList() {
-    when(client.findByEmail("a@example.com")).thenThrow(new UserServiceUnavailableException());
+    when(client.findById(1L)).thenThrow(new UserServiceUnavailableException());
 
-    Map<String, UserLookup> results =
-      resolver.lookup(List.of("a@example.com", "b@example.com", "c@example.com"));
+    Map<Long, UserLookup> results =
+      resolver.lookup(List.of(1L, 2L, 3L));
 
     assertAll(
       () -> assertEquals(3, results.size()),
       () -> assertTrue(results.values().stream().noneMatch(UserLookup::available)),
-      () -> verify(client).findByEmail("a@example.com"),
+      () -> verify(client).findById(1L),
       () -> verifyNoMoreInteractions(client));
   }
 
   @Test
-  void everyDistinctEmailIsAskedOnceInTheOrderOfFirstAppearance() {
-    when(client.findByEmail("a@example.com")).thenReturn(Optional.of(ANNA));
-    when(client.findByEmail("b@example.com")).thenReturn(Optional.empty());
+  void everyDistinctOwnerIsAskedOnceInTheOrderOfFirstAppearance() {
+    when(client.findById(1L)).thenReturn(Optional.of(ANNA));
+    when(client.findById(2L)).thenReturn(Optional.empty());
 
-    Map<String, UserLookup> results =
-      resolver.lookup(List.of("a@example.com", "a@example.com", "b@example.com"));
+    Map<Long, UserLookup> results =
+      resolver.lookup(List.of(1L, 1L, 2L));
 
     assertAll(
-      () -> assertEquals(List.of("a@example.com", "b@example.com"),
+      () -> assertEquals(List.of(1L, 2L),
         List.copyOf(results.keySet())),
-      () -> verify(client, times(1)).findByEmail("a@example.com"),
-      () -> verify(client, times(1)).findByEmail("b@example.com"));
+      () -> verify(client, times(1)).findById(1L),
+      () -> verify(client, times(1)).findById(2L));
   }
 
   @Test
@@ -168,8 +168,8 @@ class UserInfoResolverTest {
 
   @Test
   void aBugOfTheClientIsNotHiddenAsAMissingUser() {
-    when(client.findByEmail("a@example.com")).thenThrow(new IllegalStateException("bug"));
+    when(client.findById(1L)).thenThrow(new IllegalStateException("bug"));
 
-    assertThrows(IllegalStateException.class, () -> resolver.lookup("a@example.com"));
+    assertThrows(IllegalStateException.class, () -> resolver.lookup(1L));
   }
 }

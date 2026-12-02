@@ -71,16 +71,16 @@ public class OrderFacade {
   }
 
   private OrderDetailsResponse withUser(OrderResponse order) {
-    UserLookup lookup = userInfoResolver.lookup(order.userEmail());
+    UserLookup lookup = userInfoResolver.lookup(order.userId());
     return orderMapper.toDetails(order, lookup.user(), lookup.available());
   }
 
   /** Asks the User Service once for every distinct owner of the page. */
   private Page<OrderDetailsResponse> withUsers(Page<OrderResponse> page) {
-    List<String> emails = page.getContent().stream().map(OrderResponse::userEmail).toList();
-    Map<String, UserLookup> owners = userInfoResolver.lookup(emails);
+    List<Long> userIds = page.getContent().stream().map(OrderResponse::userId).toList();
+    Map<Long, UserLookup> owners = userInfoResolver.lookup(userIds);
     return page.map(order -> {
-      UserLookup lookup = owners.get(order.userEmail());
+      UserLookup lookup = owners.get(order.userId());
       return orderMapper.toDetails(order, lookup.user(), lookup.available());
     });
   }
