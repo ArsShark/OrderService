@@ -7,6 +7,10 @@ spring:
   kafka:
     # The broker of the Compose file of the Payment Service, published on the loopback interface.
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 app:
   security:
     # The internal address of the Authentication Service, never the address of the API Gateway.

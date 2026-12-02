@@ -8,6 +8,10 @@ spring:
   kafka:
     # The broker in the Compose network: its service name and the listener for containers.
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:19092}
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
 app:
   security:
     # The internal address of the Authentication Service in the Compose network: its service

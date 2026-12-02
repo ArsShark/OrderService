@@ -4,8 +4,11 @@ spring:
   profiles:
     # Used when no profile is set (IDE, .\mvnw spring-boot:run).
     default: local
+  cache:
+    # No silent fallback to an in-memory cache: the cache of the user profiles lives in Redis.
+    type: redis
   datasource:
-    # The URL is defined per profile (application-local.yml).
+    # The URL is defined per profile (application-local.yml and application-docker.yml).
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
   jpa:
@@ -20,6 +23,13 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
   data:
+    redis:
+      # The host and the port are defined per profile. Short timeouts: a Redis that does not
+      # answer must cost a request milliseconds, not seconds (the cache fails open).
+      timeout: 500ms
+      connect-timeout: 2s
+      repositories:
+        enabled: false
     web:
       pageable:
         # Spring caps a larger "size" silently; the API promises at most 100 per page.
@@ -82,6 +92,9 @@ server:
   # headers of the API Gateway: the Location of a created resource points to the Gateway.
   forward-headers-strategy: framework
 app:
+  cache:
+    # How long a user profile stays in the cache; a changed profile shows up after this time.
+    users-ttl: ${CACHE_USERS_TTL:10m}
   internal:
     # The shared key of the internal endpoints of the other services (the header X-Internal-Key).
     # It has no default: an empty value stops the startup.
