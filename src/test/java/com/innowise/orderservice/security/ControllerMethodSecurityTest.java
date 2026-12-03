@@ -48,6 +48,7 @@ class ControllerMethodSecurityTest {
       "create", AccessRules.ANY_ROLE,
       "getById", AccessRules.ANY_ROLE,
       "getAll", AccessRules.ADMIN_ONLY,
+      "getByUser", AccessRules.ADMIN_ONLY,
       "getMy", AccessRules.ANY_ROLE,
       "update", AccessRules.ANY_ROLE,
       "cancel", AccessRules.ANY_ROLE,

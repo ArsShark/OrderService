@@ -78,6 +78,7 @@ class AccessMatrixIntegrationTest extends AbstractIntegrationTest {
       new Row(HttpMethod.POST, "/api/orders", ORDER_BODY, 422, 422, 403),
       new Row(HttpMethod.GET, "/api/orders/999", null, 404, 404, 404),
       new Row(HttpMethod.GET, "/api/orders", null, 403, 200, 200),
+      new Row(HttpMethod.GET, "/api/orders/user/7", null, 403, 200, 200),
       new Row(HttpMethod.GET, "/api/orders/my", null, 200, 200, 403),
       new Row(HttpMethod.PUT, "/api/orders/999", ORDER_BODY, 404, 404, 404),
       new Row(HttpMethod.PATCH, "/api/orders/999/cancel", null, 404, 404, 404),

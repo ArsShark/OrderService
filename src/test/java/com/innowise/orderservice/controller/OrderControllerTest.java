@@ -407,6 +407,59 @@ class OrderControllerTest {
     verifyNoInteractions(orderFacade);
   }
 
+  // ---- the orders of one user (admin)
+
+  @Test
+  void getByUserAsksForTheOrdersOfThatUserWithTheFilters() throws Exception {
+    when(orderFacade.findAll(any(OrderFilter.class), any(Pageable.class)))
+      .thenReturn(pageOf(order(1)));
+
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("createdFrom", "2026-11-01T00:00:00Z")
+      .param("statuses", "PAID")).andExpectAll(
+      status().isOk(),
+      jsonPath("$.content.length()").value(1),
+      jsonPath("$.size").value(20));
+
+    ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
+    verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
+    assertEquals(new OrderFilter(Instant.parse("2026-11-01T00:00:00Z"), null,
+      Set.of(OrderStatus.PAID), 7L), filter.getValue());
+  }
+
+  @Test
+  void getByUserTakesTheUserFromThePathAndNotFromTheQuery() throws Exception {
+    when(orderFacade.findAll(any(OrderFilter.class), any(Pageable.class)))
+      .thenReturn(pageOf());
+
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("userId", "99")).andExpect(status().isOk());
+
+    ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
+    verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
+    assertEquals(7L, filter.getValue().userId());
+  }
+
+  @Test
+  void getByUserIsForAnAdminOnlyAndAUserGets403EvenForHisOwnId() throws Exception {
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(user())).andExpectAll(
+      status().isForbidden(),
+      jsonPath("$.detail").value("Access is denied"));
+
+    verifyNoInteractions(orderFacade);
+  }
+
+  @Test
+  void getByUserRejectsAnIdThatIsNotANumberAndAnEmptyRange() throws Exception {
+    mockMvc.perform(get("/api/orders/user/{userId}", "abc").with(admin()))
+      .andExpect(status().isBadRequest());
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("createdFrom", "2026-11-08T00:00:00Z")
+      .param("createdBefore", "2026-11-01T00:00:00Z")).andExpect(status().isBadRequest());
+
+    verifyNoInteractions(orderFacade);
+  }
+
   // ---- own orders
 
   @Test

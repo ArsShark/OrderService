@@ -95,6 +95,25 @@ public class OrderController {
   }
 
   /**
+   * Returns a page of the orders of one user, with the same filters, page size and sorting as the
+   * list of everybody. Admin only; a user who has no orders (or does not exist) gets an empty
+   * page.
+   */
+  @GetMapping("/user/{userId}")
+  @PreAuthorize(AccessRules.ADMIN_ONLY)
+  public ResponseEntity<PageResponse<OrderDetailsResponse>> getByUser(
+      @PathVariable Long userId,
+      @RequestParam(required = false) Instant createdFrom,
+      @RequestParam(required = false) Instant createdBefore,
+      @RequestParam(required = false) Set<OrderStatus> statuses,
+      @PageableDefault(size = DEFAULT_PAGE_SIZE, sort = "createdAt",
+          direction = Sort.Direction.DESC) Pageable pageable) {
+    OrderFilter filter = filterOf(createdFrom, createdBefore, statuses, userId);
+    return ResponseEntity.ok(
+        PageResponse.from(orderFacade.findAll(filter, SORT.apply(pageable))));
+  }
+
+  /**
    * Returns a page of the own orders of the profile of the token. There is no {@code userId}
    * parameter: the owner is always the caller.
    */

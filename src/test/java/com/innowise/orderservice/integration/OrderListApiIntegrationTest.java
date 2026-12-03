@@ -150,6 +150,26 @@ class OrderListApiIntegrationTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void anAdminListsTheOrdersOfOneUserByThePathWithTheSameFilters() throws Exception {
+    assertAll(
+      () -> assertEquals(List.of(5L, 3L), idsOf(get("/api/orders/user/{userId}", 8))),
+      () -> assertEquals(List.of(5L), idsOf(get("/api/orders/user/{userId}", 8)
+        .param("createdFrom", day(3).toString()))),
+      () -> assertEquals(List.of(5L), idsOf(get("/api/orders/user/{userId}", 8)
+        .param("statuses", "PAYMENT_FAILED"))),
+      () -> assertEquals(List.of(4L, 2L, 1L), idsOf(get("/api/orders/user/{userId}", 7))),
+      () -> assertEquals(List.of(), idsOf(get("/api/orders/user/{userId}", 12345))));
+  }
+
+  @Test
+  void aUserCannotListTheOrdersOfAnotherUserNorHisOwnByThePath() throws Exception {
+    mockMvc.perform(as(get("/api/orders/user/{userId}", 8), ANNA))
+      .andExpect(status().isForbidden());
+    mockMvc.perform(as(get("/api/orders/user/{userId}", 7), ANNA))
+      .andExpect(status().isForbidden());
+  }
+
+  @Test
   void everyFilterNarrowsTheResultAtTheSameTime() throws Exception {
     // Anna, pending or cancelled, from day 1 on: only the cancelled order of day 1.
     assertEquals(List.of(2L), idsOf(get("/api/orders")
