@@ -20,6 +20,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
@@ -28,9 +29,22 @@ import org.hibernate.annotations.SQLRestriction;
  *
  * <p>Deleted orders stay in the table with {@code deleted = true}. The restriction below hides
  * them from every query and from {@code find} of this entity.
+ *
+ * <p>The normal way to delete an order is {@link #markDeleted()}: the change goes through dirty
+ * checking, so the auditing columns and the {@code Clock} of the application apply. The
+ * {@code @SQLDelete} below is the guarantee in the mapping: if somebody calls
+ * {@code EntityManager.remove} (the repository has no {@code delete} on purpose), the row is
+ * marked as deleted instead of removed. The statement takes the id first and the version second,
+ * the order that Hibernate binds for a versioned entity, and the version in the condition keeps
+ * the optimistic lock. Its {@code updated_at} is the clock of the database, because this path
+ * has no entity change to audit. Note that the lines of the order are still removed by the
+ * cascade, as they would be by any removal of the parent.
  */
 @Entity
 @Table(name = "orders")
+@SQLDelete(sql = """
+  UPDATE orders SET deleted = true, version = version + 1, updated_at = now()
+  WHERE id = ? AND version = ?""")
 @SQLRestriction("deleted = false")
 @Getter
 @Setter
