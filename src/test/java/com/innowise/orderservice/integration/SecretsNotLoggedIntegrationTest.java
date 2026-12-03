@@ -56,6 +56,7 @@ class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       // The service is down: five failures open the breaker, the sixth call is refused by it.
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(503);
+      flushRedis();
       for (int i = 0; i < 6; i++) {
         facade.getById(orderId, owner);
       }
@@ -63,11 +64,13 @@ class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(401);
       userServiceCircuitBreaker.transitionToHalfOpenState();
+      flushRedis();
       facade.getById(orderId, owner);
       // Back to normal.
       UserServiceStub.reset();
       UserServiceStub.respondWithUser(OWNER_EMAIL, 7, FIRST_NAME, SURNAME);
       userServiceCircuitBreaker.reset();
+      flushRedis();
       facade.getById(orderId, owner);
 
       assertAll(

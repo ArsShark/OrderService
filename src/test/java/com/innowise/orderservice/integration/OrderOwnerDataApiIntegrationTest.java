@@ -160,12 +160,14 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
       jsonPath("$.userInfoAvailable").value(false));
     int afterRefusal = UserServiceStub.requestsReceived();
 
-    // The service is back; the breaker lets three probes through and closes.
+    // The service is back; the breaker lets three probes through and closes. A cached profile
+    // would answer without a probe, so the cache is emptied before every one of them.
     UserServiceStub.reset();
     UserServiceStub.respondWithUser(OWNER_EMAIL, 7, "Anna", "Petrova");
     userServiceCircuitBreaker.transitionToHalfOpenState();
     MvcResult lastProbe = null;
     for (int i = 0; i < 3; i++) {
+      flushRedis();
       lastProbe = mockMvc.perform(as(get("/api/orders/{id}", orderId), ANNA))
         .andExpect(status().isOk()).andReturn();
     }
@@ -191,6 +193,7 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
     placeOrder(mockMvc, ANNA, orderJson(1, 3));
     placeOrder(mockMvc, BORIS, orderJson(1, 1));
     placeOrder(mockMvc, BORIS, orderJson(1, 2));
+    flushRedis();
     int before = UserServiceStub.requestsReceived();
 
     MvcResult page = mockMvc.perform(get("/api/orders").param("sort", "id"))
@@ -240,6 +243,7 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
     long orderId = placeOrder(mockMvc, ANNA, orderJson(1, 1));
     UserServiceStub.reset();
     UserServiceStub.respondWithUser(ANNA_EMAIL, 7, "Anna", "Petrova");
+    flushRedis();
 
     // The same profile with another email in the token: the lookup does not change.
     mockMvc.perform(as(get("/api/orders/{id}", orderId), userToken(7, "new-address@example.com")))

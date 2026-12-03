@@ -47,7 +47,7 @@ class UserInfoResolverTest {
   void createResolver() {
     breaker = new ResilienceConfig().userServiceCircuitBreaker(
       new CircuitBreakerProperties(4, 2, 50, Duration.ofHours(1), 2));
-    resolver = new UserInfoResolver(client, breaker);
+    resolver = new UserInfoResolver(new UserProfileCache(client, breaker));
   }
 
   @Test

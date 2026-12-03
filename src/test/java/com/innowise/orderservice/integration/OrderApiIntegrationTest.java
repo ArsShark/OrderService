@@ -96,7 +96,7 @@ class OrderApiIntegrationTest extends AbstractIntegrationTest {
         jsonPath("$.userInfoAvailable").value(true))
       .andReturn();
 
-    // Read the record of the calls before the GET below, which asks the User Service again.
+    // Read the record of the calls before the GET below, which is served from the cache.
     int lookupsOfThePost = UserServiceStub.requestsReceived();
     String pathOfThePost = UserServiceStub.requests().get(0).getUrl();
     String read = bodyOf(mockMvc.perform(as(get("/api/orders/1"), ANNA))

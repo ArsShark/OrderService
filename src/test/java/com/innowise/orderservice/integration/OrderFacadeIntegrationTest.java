@@ -107,12 +107,14 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
     OrderDetailsResponse refused = facade.getById(orderId, OWNER);
     int afterRefusal = UserServiceStub.requestsReceived();
 
-    // The service is back; the breaker lets three probes through and closes.
+    // The service is back; the breaker lets three probes through and closes. A cached profile
+    // would answer without a probe, so the cache is emptied before every one of them.
     UserServiceStub.reset();
     UserServiceStub.respondWithUser(OWNER_EMAIL, 7, "Anna", "Petrova");
     userServiceCircuitBreaker.transitionToHalfOpenState();
     OrderDetailsResponse probe = null;
     for (int i = 0; i < 3; i++) {
+      flushRedis();
       probe = facade.getById(orderId, OWNER);
     }
     OrderDetailsResponse lastProbe = probe;

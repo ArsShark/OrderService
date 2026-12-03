@@ -1,6 +1,7 @@
 package com.innowise.orderservice.integration;
 
 import com.innowise.orderservice.JwksTestServer;
+import com.innowise.orderservice.RedisTestcontainersConfiguration;
 import com.innowise.orderservice.TestKeys;
 import com.innowise.orderservice.TestTokens;
 import com.innowise.orderservice.TestcontainersConfiguration;
@@ -16,6 +17,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -62,7 +65,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
   "app.internal.api-key=test-internal-key",
   "spring.kafka.listener.auto-startup=false"})
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, TestClockConfiguration.class,
+@Import({TestcontainersConfiguration.class, RedisTestcontainersConfiguration.class,
+  TestClockConfiguration.class,
   TestSecurityConfiguration.class})
 abstract class AbstractIntegrationTest {
 
@@ -109,6 +113,9 @@ abstract class AbstractIntegrationTest {
   @Autowired
   protected CircuitBreaker userServiceCircuitBreaker;
 
+  @Autowired
+  protected StringRedisTemplate redisTemplate;
+
   /**
    * Brings the shared state to the initial one: all tables are emptied and the identity counters
    * restart, so the first row of every test has the id 1; the clock shows {@link #START}.
@@ -120,6 +127,15 @@ abstract class AbstractIntegrationTest {
     clock.set(START);
     UserServiceStub.reset();
     userServiceCircuitBreaker.reset();
+    flushRedis();
+  }
+
+  /** Removes everything from Redis, that is the cached profiles of the owners. */
+  protected void flushRedis() {
+    redisTemplate.execute((RedisCallback<Void>) connection -> {
+      connection.serverCommands().flushAll();
+      return null;
+    });
   }
 
   /**

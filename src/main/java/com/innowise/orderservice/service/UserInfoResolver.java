@@ -1,23 +1,20 @@
 package com.innowise.orderservice.service;
 
-import com.innowise.orderservice.client.UserServiceClient;
 import com.innowise.orderservice.dto.response.UserInfo;
 import com.innowise.orderservice.exception.UserServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
- * Finds the owners of orders in the User Service, through the circuit breaker. It never throws
+ * Finds the owners of orders: from the cache or from the User Service through the circuit
+ * breaker, see {@link UserProfileCache}. It never throws
  * because of the User Service: an order is worth showing without its owner, so a failure becomes
  * {@link UserLookup#unavailable()}.
  *
@@ -31,13 +28,10 @@ public class UserInfoResolver {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(UserInfoResolver.class);
 
-  private final UserServiceClient client;
-  private final CircuitBreaker breaker;
+  private final UserProfileCache profiles;
 
-  public UserInfoResolver(UserServiceClient client,
-    @Qualifier("userServiceCircuitBreaker") CircuitBreaker breaker) {
-    this.client = client;
-    this.breaker = breaker;
+  public UserInfoResolver(UserProfileCache profiles) {
+    this.profiles = profiles;
   }
 
   /** Looks one owner up. */
@@ -60,8 +54,8 @@ public class UserInfoResolver {
         continue;
       }
       try {
-        Optional<UserInfo> user = breaker.executeSupplier(() -> client.findById(userId));
-        results.put(userId, user.map(UserLookup::found).orElseGet(UserLookup::notFound));
+        UserInfo user = profiles.find(userId);
+        results.put(userId, user == null ? UserLookup.notFound() : UserLookup.found(user));
       } catch (CallNotPermittedException e) {
         LOGGER.warn("The circuit breaker of the user service is open: no user data in the answer");
         failed = true;
