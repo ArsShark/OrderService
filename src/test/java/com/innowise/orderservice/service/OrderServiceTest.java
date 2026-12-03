@@ -508,7 +508,7 @@ class OrderServiceTest {
   private static PaymentEvent paymentEvent(PaymentOutcome status, Long orderId, Long userId,
     String amount) {
     return new PaymentEvent(UUID.fromString("4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10"),
-      PaymentEvent.CREATE_PAYMENT, "pay-1", orderId, userId, status, amount,
+      PaymentEvent.PAYMENT_COMPLETED, "pay-1", orderId, userId, status, amount,
       Instant.parse("2026-11-16T10:00:00Z"));
   }
 

@@ -23,7 +23,7 @@ class PaymentEventTest {
   private static final String WIRE = """
     {
       "eventId": "4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10",
-      "eventType": "CREATE_PAYMENT",
+      "eventType": "PAYMENT_COMPLETED",
       "paymentId": "65f0c0ffee0123456789abcd",
       "orderId": 5,
       "userId": 7,
@@ -40,7 +40,7 @@ class PaymentEventTest {
     assertAll(
       () -> assertEquals(UUID.fromString("4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10"),
         event.eventId()),
-      () -> assertEquals(PaymentEvent.CREATE_PAYMENT, event.eventType()),
+      () -> assertEquals(PaymentEvent.PAYMENT_COMPLETED, event.eventType()),
       () -> assertEquals("65f0c0ffee0123456789abcd", event.paymentId()),
       () -> assertEquals(5L, event.orderId()),
       () -> assertEquals(7L, event.userId()),

@@ -197,7 +197,7 @@ class PaymentEventConsumerIntegrationTest extends AbstractIntegrationTest {
   void anEventOfAnotherTypeIsSkipped() {
     long orderId = insertOrder(ApiSupport.ANNA_ID, "PENDING", "24.00");
     String refund = PaymentEvents.json(orderId, ApiSupport.ANNA_ID, "SUCCESS", "24.00")
-      .replace("CREATE_PAYMENT", "REFUND_PAYMENT");
+      .replace("PAYMENT_COMPLETED", "REFUND_PAYMENT");
 
     publishAndWait(orderId, refund);
 
@@ -260,7 +260,7 @@ class PaymentEventConsumerIntegrationTest extends AbstractIntegrationTest {
   void anEventWithoutAnOrderIdGoesToTheDeadLetters() {
     long key = 880_104L;
     String withoutOrderId = """
-      {"eventType": "CREATE_PAYMENT", "userId": 7, "status": "SUCCESS", "amount": "24.00"}
+      {"eventType": "PAYMENT_COMPLETED", "userId": 7, "status": "SUCCESS", "amount": "24.00"}
       """;
 
     publishAndWait(key, withoutOrderId);

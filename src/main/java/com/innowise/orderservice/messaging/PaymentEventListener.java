@@ -48,7 +48,7 @@ public class PaymentEventListener {
         record.partition(), record.offset());
       return;
     }
-    if (!PaymentEvent.CREATE_PAYMENT.equals(event.eventType())) {
+    if (!PaymentEvent.PAYMENT_COMPLETED.equals(event.eventType())) {
       LOGGER.warn("Skipped an event of an unknown type (partition {}, offset {})",
         record.partition(), record.offset());
       return;

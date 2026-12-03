@@ -205,7 +205,7 @@ public class OrderService {
    * CANCELLED        no change, WARN (no refund)     ignored (late)
    * </pre>
    *
-   * @param event the event {@code CREATE_PAYMENT}
+   * @param event the event {@code PAYMENT_COMPLETED}
    * @return what was done with the event
    * @throws InvalidPaymentEventException if the order id, the payer, the status or the amount of
    *   the event is missing or the amount is not a number (nothing is read from the database then)

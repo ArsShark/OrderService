@@ -308,9 +308,9 @@ The role comes from the claim `role` (only the exact `ADMIN` and `USER` count).
 
 ## Payment events (Kafka)
 
-When a client pays an order in the Payment Service, that service saves the payment and writes the
-event `CREATE_PAYMENT` to the topic `payment-events`. This service reads it and moves the order
-to `PAID` or `PAYMENT_FAILED`.
+When the Payment Service has the result of a payment (`SUCCESS` or `FAILED`), it writes the event
+`PAYMENT_COMPLETED` to the topic `payment-events`. This service reads it and moves the order to
+`PAID` or `PAYMENT_FAILED`.
 
 ```
 Payment Service --(key = order id, JSON)--> [payment-events, 3 partitions] --> PaymentEventListener
@@ -325,7 +325,7 @@ The event (the Payment Service pins the same JSON in its tests, `PaymentEventTes
 ```json
 {
   "eventId": "4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10",
-  "eventType": "CREATE_PAYMENT",
+  "eventType": "PAYMENT_COMPLETED",
   "paymentId": "65f0c0ffee0123456789abcd",
   "orderId": 5,
   "userId": 7,
