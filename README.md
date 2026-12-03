@@ -279,11 +279,13 @@ are `application/problem+json` (RFC 9457); a validation failure is a 400 with an
   sortable properties are `status`, `totalPrice`, `userId`, `createdAt`, `updatedAt` for the
   orders and `name`, `price`, `createdAt`, `updatedAt` for the items; `id` is always the last key.
   The answer is `{content, page, size, totalElements, totalPages}`.
-- **Filters of the orders.** `createdFrom` and `createdBefore` are ISO-8601 instants
-  (`2026-11-01T00:00:00Z`) and make the half-open range `[createdFrom, createdBefore)`; a range
-  that is empty (`createdFrom` not before `createdBefore`) is a 400. `statuses` is a list
-  (`statuses=PENDING,PAID` or the parameter repeated). `userId` is for the admin's list only;
-  `/my` ignores it, the owner is always the caller.
+- **Filters of the orders.** `startDate` and `endDate` are ISO-8601 instants
+  (`2026-11-01T00:00:00Z`) and make the half-open range `[startDate, endDate)`: an order created
+  exactly at `startDate` is in, one created exactly at `endDate` is out. A range that is empty
+  (`startDate` not before `endDate`) is a 400. `status` is a list (`status=PENDING,PAID` or the
+  parameter repeated). `userId` is for the admin's list only; `/my` ignores it, the owner is
+  always the caller. The admin can also ask for the orders of one user by the path,
+  `GET /api/orders/user/{userId}`, with the same filters, paging and sorting.
 - **Location.** The `Location` of a created resource is built from the request URL, so behind
   the API Gateway it points to the Gateway (`server.forward-headers-strategy: framework`).
 

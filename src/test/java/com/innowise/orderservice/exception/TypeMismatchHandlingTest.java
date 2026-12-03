@@ -31,7 +31,7 @@ class TypeMismatchHandlingTest {
   @Test
   void aKnownPropertyIsNamedAndTheValueIsNotRepeated() {
     TypeMismatchException error = new TypeMismatchException(
-      new PropertyChangeEvent(this, "createdFrom", null, "secret-value"), Instant.class);
+      new PropertyChangeEvent(this, "startDate", null, "secret-value"), Instant.class);
 
     ProblemDetail problem = answer(error);
 

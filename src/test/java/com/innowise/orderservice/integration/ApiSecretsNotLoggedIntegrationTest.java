@@ -117,9 +117,9 @@ class ApiSecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       mockMvc.perform(as(patch("/api/orders/{id}/cancel", orderId), anna))
         .andExpect(status().isConflict());
       mockMvc.perform(as(get("/api/orders"), anna)).andExpect(status().isForbidden());
-      mockMvc.perform(get("/api/orders").param("statuses", "secret-status-value"))
+      mockMvc.perform(get("/api/orders").param("status", "secret-status-value"))
         .andExpect(status().isBadRequest());
-      mockMvc.perform(get("/api/orders").param("createdFrom", "secret-date-value"))
+      mockMvc.perform(get("/api/orders").param("startDate", "secret-date-value"))
         .andExpect(status().isBadRequest());
       mockMvc.perform(get("/api/orders").param("sort", "secret-sort-property"))
         .andExpect(status().isBadRequest());

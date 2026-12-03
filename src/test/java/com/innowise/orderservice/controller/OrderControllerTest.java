@@ -286,9 +286,9 @@ class OrderControllerTest {
       .thenReturn(pageOf());
 
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("createdFrom", "2026-11-01T00:00:00Z")
-      .param("createdBefore", "2026-11-08T00:00:00Z")
-      .param("statuses", "PENDING,PAID")
+      .param("startDate", "2026-11-01T00:00:00Z")
+      .param("endDate", "2026-11-08T00:00:00Z")
+      .param("status", "PENDING,PAID")
       .param("userId", "7")).andExpect(status().isOk());
 
     ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
@@ -304,7 +304,7 @@ class OrderControllerTest {
       .thenReturn(pageOf());
 
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("statuses", "PAID").param("statuses", "CANCELLED")).andExpect(status().isOk());
+      .param("status", "PAID").param("status", "CANCELLED")).andExpect(status().isOk());
 
     ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
     verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
@@ -374,12 +374,12 @@ class OrderControllerTest {
     mockMvc.perform(get("/api/orders").with(admin()).param("sort", "userEmail")).andExpectAll(
       status().isBadRequest(),
       content().string(not(containsString("userEmail"))));
-    mockMvc.perform(get("/api/orders").with(admin()).param("statuses", "PAID,BOGUS-STATUS"))
+    mockMvc.perform(get("/api/orders").with(admin()).param("status", "PAID,BOGUS-STATUS"))
       .andExpectAll(
         status().isBadRequest(),
         jsonPath("$.detail").value("Invalid value of the parameter 'statuses'"),
         content().string(not(containsString("BOGUS-STATUS"))));
-    mockMvc.perform(get("/api/orders").with(admin()).param("createdFrom", "yesterday"))
+    mockMvc.perform(get("/api/orders").with(admin()).param("startDate", "yesterday"))
       .andExpectAll(
         status().isBadRequest(),
         jsonPath("$.detail").value("Invalid value of the parameter 'createdFrom'"));
@@ -390,10 +390,10 @@ class OrderControllerTest {
   @Test
   void getAllRejectsAnEmptyRangeWith400() throws Exception {
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("createdFrom", "2026-11-08T00:00:00Z")
-      .param("createdBefore", "2026-11-08T00:00:00Z")).andExpectAll(
+      .param("startDate", "2026-11-08T00:00:00Z")
+      .param("endDate", "2026-11-08T00:00:00Z")).andExpectAll(
       status().isBadRequest(),
-      jsonPath("$.detail").value("createdFrom must be before createdBefore"));
+      jsonPath("$.detail").value("startDate must be before endDate"));
 
     verifyNoInteractions(orderFacade);
   }
@@ -415,8 +415,8 @@ class OrderControllerTest {
       .thenReturn(pageOf(order(1)));
 
     mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
-      .param("createdFrom", "2026-11-01T00:00:00Z")
-      .param("statuses", "PAID")).andExpectAll(
+      .param("startDate", "2026-11-01T00:00:00Z")
+      .param("status", "PAID")).andExpectAll(
       status().isOk(),
       jsonPath("$.content.length()").value(1),
       jsonPath("$.size").value(20));
@@ -454,8 +454,8 @@ class OrderControllerTest {
     mockMvc.perform(get("/api/orders/user/{userId}", "abc").with(admin()))
       .andExpect(status().isBadRequest());
     mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
-      .param("createdFrom", "2026-11-08T00:00:00Z")
-      .param("createdBefore", "2026-11-01T00:00:00Z")).andExpect(status().isBadRequest());
+      .param("startDate", "2026-11-08T00:00:00Z")
+      .param("endDate", "2026-11-01T00:00:00Z")).andExpect(status().isBadRequest());
 
     verifyNoInteractions(orderFacade);
   }
@@ -468,7 +468,7 @@ class OrderControllerTest {
       .thenReturn(pageOf(order(1)));
 
     mockMvc.perform(get("/api/orders/my").with(user())
-      .param("statuses", "PAID")).andExpectAll(
+      .param("status", "PAID")).andExpectAll(
       status().isOk(),
       jsonPath("$.content.length()").value(1));
 
