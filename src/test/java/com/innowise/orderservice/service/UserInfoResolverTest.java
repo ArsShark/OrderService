@@ -35,7 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class UserInfoResolverTest {
 
-  private static final UserInfo ANNA = new UserInfo(7L, "Anna", "Petrova", 7L);
+  private static final UserInfo ANNA = new UserInfo(7L, "Anna", "Petrova", "anna@example.com");
 
   @Mock
   private UserServiceClient client;
