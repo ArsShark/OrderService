@@ -37,7 +37,7 @@ class TypeMismatchHandlingTest {
 
     assertAll(
       () -> assertEquals(400, problem.getStatus()),
-      () -> assertEquals("Invalid value of the parameter 'createdFrom'", problem.getDetail()),
+      () -> assertEquals("Invalid value of the parameter 'startDate'", problem.getDetail()),
       () -> assertFalse(problem.getDetail().contains("secret-value")));
   }
 

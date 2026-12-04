@@ -377,12 +377,12 @@ class OrderControllerTest {
     mockMvc.perform(get("/api/orders").with(admin()).param("status", "PAID,BOGUS-STATUS"))
       .andExpectAll(
         status().isBadRequest(),
-        jsonPath("$.detail").value("Invalid value of the parameter 'statuses'"),
+        jsonPath("$.detail").value("Invalid value of the parameter 'status'"),
         content().string(not(containsString("BOGUS-STATUS"))));
     mockMvc.perform(get("/api/orders").with(admin()).param("startDate", "yesterday"))
       .andExpectAll(
         status().isBadRequest(),
-        jsonPath("$.detail").value("Invalid value of the parameter 'createdFrom'"));
+        jsonPath("$.detail").value("Invalid value of the parameter 'startDate'"));
 
     verifyNoInteractions(orderFacade);
   }

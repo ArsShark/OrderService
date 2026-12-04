@@ -61,7 +61,7 @@ class ControllerMethodSecurityTest {
   void theTableCoversEveryHandlerOfTheControllers() {
     assertAll(
       () -> assertEquals(5, handlerMethods(ItemController.class).size()),
-      () -> assertEquals(7, handlerMethods(OrderController.class).size()));
+      () -> assertEquals(8, handlerMethods(OrderController.class).size()));
   }
 
   private static Map<String, String> rulesOf(Class<?> controller) {

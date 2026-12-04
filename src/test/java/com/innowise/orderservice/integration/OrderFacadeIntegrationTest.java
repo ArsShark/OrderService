@@ -137,6 +137,8 @@ class OrderFacadeIntegrationTest extends AbstractIntegrationTest {
     facade.create(OWNER, request(keyboard));
     facade.create(OWNER, request(keyboard));
     facade.create(STRANGER, request(keyboard));
+    // The creations cached both owners; empty the cache so that the page has to ask again.
+    flushRedis();
     int before = UserServiceStub.requestsReceived();
 
     Page<OrderDetailsResponse> page = facade.findAll(ANY, PageRequest.of(0, 10, Sort.by("id")));
