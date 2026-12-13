@@ -96,15 +96,13 @@ class OrderApiIntegrationTest extends AbstractIntegrationTest {
         jsonPath("$.userInfoAvailable").value(true))
       .andReturn();
 
-    // Read the record of the calls before the GET below, which asks the User Service again.
+    // Read the record of the calls before the GET below, which is served from the cache.
     int lookupsOfThePost = UserServiceStub.requestsReceived();
-    String emailOfThePost =
-      UserServiceStub.requests().get(0).queryParameter("email").firstValue();
+    String pathOfThePost = UserServiceStub.requests().get(0).getUrl();
     String read = bodyOf(mockMvc.perform(as(get("/api/orders/1"), ANNA))
       .andExpect(status().isOk()).andReturn());
     assertAll(
       () -> assertEquals(7L, stored("user_id", 1, Long.class)),
-      () -> assertEquals(ANNA_EMAIL, stored("user_email", 1, String.class)),
       () -> assertEquals("PENDING", stored("status", 1, String.class)),
       () -> assertEquals(new BigDecimal("119.70"), stored("total_price", 1, BigDecimal.class)),
       () -> assertEquals(List.of(new BigDecimal("49.90"), new BigDecimal("19.90")),
@@ -112,7 +110,7 @@ class OrderApiIntegrationTest extends AbstractIntegrationTest {
           "SELECT unit_price FROM order_items WHERE order_id = 1 ORDER BY id",
           BigDecimal.class)),
       () -> assertEquals(1, lookupsOfThePost, "one lookup for the POST"),
-      () -> assertEquals(ANNA_EMAIL, emailOfThePost),
+      () -> assertEquals(UserServiceStub.pathOf(7), pathOfThePost),
       // What POST answers is what GET answers later.
       () -> assertEquals(bodyOf(created), read));
   }
@@ -127,9 +125,7 @@ class OrderApiIntegrationTest extends AbstractIntegrationTest {
         jsonPath("$.userId").value(1),
         jsonPath("$.user.name").value("Boss"));
 
-    assertAll(
-      () -> assertEquals(1L, stored("user_id", 1, Long.class)),
-      () -> assertEquals("boss@example.com", stored("user_email", 1, String.class)));
+    assertEquals(1L, stored("user_id", 1, Long.class));
   }
 
   @Test

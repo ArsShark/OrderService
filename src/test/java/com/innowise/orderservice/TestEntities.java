@@ -39,10 +39,9 @@ public final class TestEntities {
   }
 
   /** A PENDING order that looks like a loaded one, with the total of its lines. */
-  public static Order order(Long id, Long userId, String email, OrderItem... lines) {
+  public static Order order(Long id, Long userId, OrderItem... lines) {
     Order order = new Order();
     order.setUserId(userId);
-    order.setUserEmail(email);
     for (OrderItem line : lines) {
       order.addItem(line);
     }

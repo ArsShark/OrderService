@@ -65,9 +65,9 @@ import org.springframework.data.jpa.domain.Specification;
 class OrderServiceTest {
 
   private static final Long ORDER_ID = 5L;
-  private static final Caller OWNER = new Caller(7L, "buyer@example.com", false);
-  private static final Caller STRANGER = new Caller(8L, "other@example.com", false);
-  private static final Caller ADMIN = new Caller(1L, "admin@example.com", true);
+  private static final Caller OWNER = new Caller(7L, false);
+  private static final Caller STRANGER = new Caller(8L, false);
+  private static final Caller ADMIN = new Caller(1L, true);
 
   private static final Item KEYBOARD = TestEntities.item(1L, "Keyboard", "49.90");
   private static final Item MOUSE = TestEntities.item(2L, "Mouse", "19.90");
@@ -108,7 +108,6 @@ class OrderServiceTest {
     assertAll(
       () -> assertEquals(100L, response.id()),
       () -> assertEquals(7L, stored.getUserId()),
-      () -> assertEquals("buyer@example.com", stored.getUserEmail()),
       () -> assertEquals(OrderStatus.PENDING, stored.getStatus()),
       () -> assertEquals(new BigDecimal("119.70"), stored.getTotalPrice()),
       () -> assertEquals(List.of(new BigDecimal("49.90"), new BigDecimal("19.90")),
@@ -143,14 +142,12 @@ class OrderServiceTest {
   }
 
   @Test
-  void createNeedsAnOwnerWithAnIdAndAnEmail() {
+  void createNeedsAnOwnerWithAnId() {
     OrderRequest request = new OrderRequest(List.of(new OrderItemRequest(1L, 1)));
 
     assertAll(
       () -> assertThrows(NullPointerException.class,
-        () -> orderService.create(new Caller(null, "admin@example.com", true), request)),
-      () -> assertThrows(NullPointerException.class,
-        () -> orderService.create(new Caller(7L, null, false), request)),
+        () -> orderService.create(new Caller(null, true), request)),
       () -> verifyNoInteractions(orderRepository, itemRepository));
   }
 
@@ -158,7 +155,7 @@ class OrderServiceTest {
 
   @Test
   void anOwnerAndAnAdminSeeTheOrderAndAStrangerDoesNot() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com",
+    Order order = TestEntities.order(ORDER_ID, 7L,
       TestEntities.line(KEYBOARD, 1, "49.90"));
     when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
@@ -180,8 +177,8 @@ class OrderServiceTest {
   @Test
   void findAllMapsEveryOrderAndKeepsThePageMetadata() {
     Pageable pageable = PageRequest.of(0, 2);
-    Order first = TestEntities.order(1L, 7L, "buyer@example.com");
-    Order second = TestEntities.order(2L, 8L, "other@example.com");
+    Order first = TestEntities.order(1L, 7L);
+    Order second = TestEntities.order(2L, 8L);
     when(orderRepository.findAll(ArgumentMatchers.<Specification<Order>>any(), eq(pageable)))
       .thenReturn(new PageImpl<>(List.of(first, second), pageable, 5));
 
@@ -197,7 +194,7 @@ class OrderServiceTest {
   @Test
   void findOwnAsksTheSameQueryAsFindAll() {
     Pageable pageable = PageRequest.of(0, 20);
-    Order mine = TestEntities.order(1L, 7L, "buyer@example.com");
+    Order mine = TestEntities.order(1L, 7L);
     when(orderRepository.findAll(ArgumentMatchers.<Specification<Order>>any(), eq(pageable)))
       .thenReturn(new PageImpl<>(List.of(mine), pageable, 1));
 
@@ -235,7 +232,7 @@ class OrderServiceTest {
   void updateKeepsTheLineOfAnItemThatStaysAndReplacesTheOthers() {
     OrderItem keyboardLine = TestEntities.line(KEYBOARD, 1, "40.00");
     OrderItem mouseLine = TestEntities.line(MOUSE, 2, "19.90");
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com", keyboardLine, mouseLine);
+    Order order = TestEntities.order(ORDER_ID, 7L, keyboardLine, mouseLine);
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
     when(itemRepository.findAllByIdInAndDeletedFalse(any()))
       .thenReturn(List.of(KEYBOARD, MONITOR));
@@ -258,7 +255,7 @@ class OrderServiceTest {
 
   @Test
   void updateRefusesAPaidOrderAndAClosedOneWithoutTouchingTheCatalog() {
-    Order paid = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order paid = TestEntities.order(ORDER_ID, 7L);
     paid.markPaid();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(paid));
 
@@ -274,7 +271,7 @@ class OrderServiceTest {
 
   @Test
   void updateOfSomebodyElsesOrderIsNotFound() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
 
     assertAll(
@@ -287,8 +284,8 @@ class OrderServiceTest {
 
   @Test
   void anOwnerAndAnAdminCancelAPendingOrder() {
-    Order mine = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
-    Order theirs = TestEntities.order(6L, 7L, "buyer@example.com");
+    Order mine = TestEntities.order(ORDER_ID, 7L);
+    Order theirs = TestEntities.order(6L, 7L);
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(mine));
     when(orderRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(theirs));
     when(orderRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -303,7 +300,7 @@ class OrderServiceTest {
 
   @Test
   void aPaidOrderCannotBeCancelledAndIsNotSaved() {
-    Order paid = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order paid = TestEntities.order(ORDER_ID, 7L);
     paid.markPaid();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(paid));
 
@@ -316,7 +313,7 @@ class OrderServiceTest {
 
   @Test
   void cancellingSomebodyElsesOrderIsNotFound() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
 
     assertAll(
@@ -329,8 +326,8 @@ class OrderServiceTest {
 
   @Test
   void anOwnerDeletesAnOrderThatIsNotPaidAndAnAdminDeletesAny() {
-    Order pending = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
-    Order paid = TestEntities.order(6L, 7L, "buyer@example.com");
+    Order pending = TestEntities.order(ORDER_ID, 7L);
+    Order paid = TestEntities.order(6L, 7L);
     paid.markPaid();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(pending));
     when(orderRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(paid));
@@ -347,7 +344,7 @@ class OrderServiceTest {
 
   @Test
   void anOwnerCannotDeleteAPaidOrder() {
-    Order paid = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order paid = TestEntities.order(ORDER_ID, 7L);
     paid.markPaid();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(paid));
 
@@ -362,7 +359,7 @@ class OrderServiceTest {
 
   @Test
   void deletingSomebodyElsesOrderIsNotFound() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
 
     assertAll(
@@ -375,7 +372,7 @@ class OrderServiceTest {
 
   @Test
   void updateRefusesAnItemThatIsNotAvailableAndSavesNothing() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com",
+    Order order = TestEntities.order(ORDER_ID, 7L,
       TestEntities.line(KEYBOARD, 1, "49.90"));
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
     when(itemRepository.findAllByIdInAndDeletedFalse(any())).thenReturn(List.of(KEYBOARD));
@@ -396,7 +393,7 @@ class OrderServiceTest {
   @Test
   void updateRefusesATotalThatDoesNotFitIntoTheColumnAndSavesNothing() {
     Item gold = TestEntities.item(9L, "Gold", "9999999999.00");
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com",
+    Order order = TestEntities.order(ORDER_ID, 7L,
       TestEntities.line(KEYBOARD, 1, "49.90"));
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
     when(itemRepository.findAllByIdInAndDeletedFalse(any())).thenReturn(List.of(gold));
@@ -411,7 +408,7 @@ class OrderServiceTest {
 
   @Test
   void anOrderWhosePaymentFailedCanBeEditedAndStaysPaymentFailed() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com",
+    Order order = TestEntities.order(ORDER_ID, 7L,
       TestEntities.line(KEYBOARD, 1, "49.90"));
     order.markPaymentFailed();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
@@ -430,7 +427,7 @@ class OrderServiceTest {
 
   @Test
   void aCancelledOrderStaysCancelledWhenItIsCancelledAgain() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     order.cancel();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
     when(orderRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -442,7 +439,7 @@ class OrderServiceTest {
 
   @Test
   void anOrderWhosePaymentFailedCanBeCancelled() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     order.markPaymentFailed();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
     when(orderRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -454,9 +451,9 @@ class OrderServiceTest {
 
   @Test
   void anOwnerDeletesACancelledOrderAndAnOrderWhosePaymentFailed() {
-    Order cancelled = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order cancelled = TestEntities.order(ORDER_ID, 7L);
     cancelled.cancel();
-    Order failed = TestEntities.order(6L, 7L, "buyer@example.com");
+    Order failed = TestEntities.order(6L, 7L);
     failed.markPaymentFailed();
     when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(cancelled));
     when(orderRepository.findByIdForUpdate(6L)).thenReturn(Optional.of(failed));
@@ -473,10 +470,10 @@ class OrderServiceTest {
 
   @Test
   void anAdminWithoutAProfileReadsTheOrderOfAnyUser() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
-    OrderResponse response = orderService.getById(ORDER_ID, new Caller(null, null, true));
+    OrderResponse response = orderService.getById(ORDER_ID, new Caller(null, true));
 
     assertAll(
       () -> assertEquals(ORDER_ID, response.id()),
@@ -485,18 +482,18 @@ class OrderServiceTest {
 
   @Test
   void aCallerWithoutAProfileReadsNothing() {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com");
+    Order order = TestEntities.order(ORDER_ID, 7L);
     when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
     assertThrows(OrderNotFoundException.class,
-      () -> orderService.getById(ORDER_ID, new Caller(null, null, false)));
+      () -> orderService.getById(ORDER_ID, new Caller(null, false)));
   }
 
   // ---- payment events
 
   /** The order of the tests below: 49.90 in total, owned by user 7. */
   private static Order orderInStatus(OrderStatus status) {
-    Order order = TestEntities.order(ORDER_ID, 7L, "buyer@example.com",
+    Order order = TestEntities.order(ORDER_ID, 7L,
       TestEntities.line(KEYBOARD, 1, "49.90"));
     switch (status) {
       case PENDING -> { }
@@ -511,7 +508,7 @@ class OrderServiceTest {
   private static PaymentEvent paymentEvent(PaymentOutcome status, Long orderId, Long userId,
     String amount) {
     return new PaymentEvent(UUID.fromString("4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10"),
-      PaymentEvent.CREATE_PAYMENT, "pay-1", orderId, userId, status, amount,
+      PaymentEvent.PAYMENT_COMPLETED, "pay-1", orderId, userId, status, amount,
       Instant.parse("2026-11-16T10:00:00Z"));
   }
 

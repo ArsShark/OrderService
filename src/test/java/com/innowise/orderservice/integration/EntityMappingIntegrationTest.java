@@ -165,7 +165,6 @@ class EntityMappingIntegrationTest extends AbstractIntegrationTest {
     Long id = transaction.execute(status -> {
       Order order = new Order();
       order.setUserId(7L);
-      order.setUserEmail(OWNER_EMAIL);
       order.setTotalPrice(new BigDecimal("100.00"));
       for (long itemId : itemIds) {
         OrderItem line = new OrderItem();

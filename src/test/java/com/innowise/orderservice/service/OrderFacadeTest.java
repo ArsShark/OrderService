@@ -41,7 +41,7 @@ import org.springframework.data.domain.Pageable;
 class OrderFacadeTest {
 
   private static final Long ORDER_ID = 5L;
-  private static final Caller OWNER = new Caller(7L, "anna@example.com", false);
+  private static final Caller OWNER = new Caller(7L, false);
   private static final UserInfo ANNA = new UserInfo(7L, "Anna", "Petrova", "anna@example.com");
   private static final OrderRequest REQUEST =
     new OrderRequest(List.of(new OrderItemRequest(1L, 1)));
@@ -61,8 +61,8 @@ class OrderFacadeTest {
 
   @Test
   void aCreatedOrderComesWithItsOwner() {
-    when(orderService.create(OWNER, REQUEST)).thenReturn(order(ORDER_ID, 7L, "anna@example.com"));
-    when(userInfoResolver.lookup("anna@example.com")).thenReturn(UserLookup.found(ANNA));
+    when(orderService.create(OWNER, REQUEST)).thenReturn(order(ORDER_ID, 7L));
+    when(userInfoResolver.lookup(7L)).thenReturn(UserLookup.found(ANNA));
 
     OrderDetailsResponse details = facade.create(OWNER, REQUEST);
 
@@ -77,8 +77,8 @@ class OrderFacadeTest {
 
   @Test
   void anOrderWhoseOwnerHasNoProfileAnyMoreComesWithoutOwnerButWithAnAnswer() {
-    when(orderService.getById(ORDER_ID, OWNER)).thenReturn(order(ORDER_ID, 7L, "anna@example.com"));
-    when(userInfoResolver.lookup("anna@example.com")).thenReturn(UserLookup.notFound());
+    when(orderService.getById(ORDER_ID, OWNER)).thenReturn(order(ORDER_ID, 7L));
+    when(userInfoResolver.lookup(7L)).thenReturn(UserLookup.notFound());
 
     OrderDetailsResponse details = facade.getById(ORDER_ID, OWNER);
 
@@ -91,8 +91,8 @@ class OrderFacadeTest {
   @Test
   void anOrderIsStillCompleteWhenTheUserServiceCannotAnswer() {
     when(orderService.update(ORDER_ID, OWNER, REQUEST))
-      .thenReturn(order(ORDER_ID, 7L, "anna@example.com"));
-    when(userInfoResolver.lookup("anna@example.com")).thenReturn(UserLookup.unavailable());
+      .thenReturn(order(ORDER_ID, 7L));
+    when(userInfoResolver.lookup(7L)).thenReturn(UserLookup.unavailable());
 
     OrderDetailsResponse details = facade.update(ORDER_ID, OWNER, REQUEST);
 
@@ -107,9 +107,9 @@ class OrderFacadeTest {
   @Test
   void aCancelledOrderComesWithItsOwner() {
     when(orderService.cancel(ORDER_ID, OWNER)).thenReturn(
-      new OrderResponse(ORDER_ID, 7L, "anna@example.com", OrderStatus.CANCELLED,
+      new OrderResponse(ORDER_ID, 7L, OrderStatus.CANCELLED,
         new BigDecimal("49.90"), List.of(), TestEntities.CREATED_AT, TestEntities.UPDATED_AT));
-    when(userInfoResolver.lookup("anna@example.com")).thenReturn(UserLookup.found(ANNA));
+    when(userInfoResolver.lookup(7L)).thenReturn(UserLookup.found(ANNA));
 
     OrderDetailsResponse details = facade.cancel(ORDER_ID, OWNER);
 
@@ -122,15 +122,13 @@ class OrderFacadeTest {
   void aPageAsksForEveryOwnerAndKeepsTheOrderAndThePageData() {
     Pageable pageable = PageRequest.of(0, 3);
     List<OrderResponse> content = List.of(
-      order(1L, 7L, "anna@example.com"),
-      order(2L, 8L, "boris@example.com"),
-      order(3L, 7L, "anna@example.com"));
+      order(1L, 7L),
+      order(2L, 8L),
+      order(3L, 7L));
     UserInfo boris = new UserInfo(8L, "Boris", "Ivanov", "boris@example.com");
     when(orderService.findAll(any(), any())).thenReturn(new PageImpl<>(content, pageable, 9));
-    when(userInfoResolver.lookup(List.of("anna@example.com", "boris@example.com",
-      "anna@example.com"))).thenReturn(Map.of(
-        "anna@example.com", UserLookup.found(ANNA),
-        "boris@example.com", UserLookup.unavailable()));
+    when(userInfoResolver.lookup(List.of(7L, 8L, 7L)))
+      .thenReturn(Map.of(7L, UserLookup.found(ANNA), 8L, UserLookup.unavailable()));
 
     Page<OrderDetailsResponse> page = facade.findAll(
       new OrderFilter(null, null, null, null), pageable);
@@ -152,9 +150,9 @@ class OrderFacadeTest {
     Pageable pageable = PageRequest.of(0, 20);
     OrderFilter filter = new OrderFilter(null, null, null, null);
     when(orderService.findOwn(7L, filter, pageable)).thenReturn(
-      new PageImpl<>(List.of(order(1L, 7L, "anna@example.com")), pageable, 1));
-    when(userInfoResolver.lookup(List.of("anna@example.com")))
-      .thenReturn(Map.of("anna@example.com", UserLookup.found(ANNA)));
+      new PageImpl<>(List.of(order(1L, 7L)), pageable, 1));
+    when(userInfoResolver.lookup(List.of(7L)))
+      .thenReturn(Map.of(7L, UserLookup.found(ANNA)));
 
     Page<OrderDetailsResponse> page = facade.findOwn(7L, filter, pageable);
 
@@ -181,8 +179,8 @@ class OrderFacadeTest {
       () -> verifyNoInteractions(userInfoResolver));
   }
 
-  private static OrderResponse order(Long id, Long userId, String email) {
-    return new OrderResponse(id, userId, email, OrderStatus.PENDING, new BigDecimal("49.90"),
+  private static OrderResponse order(Long id, Long userId) {
+    return new OrderResponse(id, userId, OrderStatus.PENDING, new BigDecimal("49.90"),
       List.of(new OrderItemResponse(1L, "Keyboard", 1, new BigDecimal("49.90"),
         new BigDecimal("49.90"))),
       TestEntities.CREATED_AT, TestEntities.UPDATED_AT);

@@ -53,6 +53,16 @@ final class ApiSupport {
       .build();
   }
 
+  /** A token of a user with a profile and no {@code email} claim. */
+  static String userTokenWithoutEmail(long userId) {
+    return TestTokens.access()
+      .subject(String.valueOf(100 + userId))
+      .userId(userId)
+      .email(null)
+      .expiresAt(LONG_LIVED)
+      .build();
+  }
+
   /** The token of Anna, a user with the profile 7. */
   static String annaToken() {
     return userToken(ANNA_ID, ANNA_EMAIL);

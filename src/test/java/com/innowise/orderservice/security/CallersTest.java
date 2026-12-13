@@ -37,12 +37,11 @@ class CallersTest {
   }
 
   @Test
-  void aUserTokenGivesTheProfileTheEmailAndNoAdminRight() {
+  void aUserTokenGivesTheProfileAndNoAdminRight() {
     Caller caller = Callers.from(user());
 
     assertAll(
       () -> assertEquals(7L, caller.userId()),
-      () -> assertEquals("buyer@example.com", caller.email()),
       () -> assertFalse(caller.admin()));
   }
 
@@ -80,19 +79,8 @@ class CallersTest {
   }
 
   @Test
-  void aTokenWithoutAnEmailOrWithABlankOneHasNoEmail() {
-    JwtAuthenticationToken missing = token("USER", jwt -> jwt.claim("user_id", 7L));
-    JwtAuthenticationToken blank = token("USER",
-      jwt -> jwt.claim("user_id", 7L).claim("email", "  "));
-
-    assertAll(
-      () -> assertNull(Callers.from(missing).email()),
-      () -> assertNull(Callers.from(blank).email()));
-  }
-
-  @Test
-  void ownerReturnsTheCallerOfATokenWithAProfileAndAnEmail() {
-    assertEquals(new Caller(7L, "buyer@example.com", false), Callers.owner(user()));
+  void ownerReturnsTheCallerOfATokenWithAProfile() {
+    assertEquals(new Caller(7L, false), Callers.owner(user()));
   }
 
   @Test
@@ -106,11 +94,12 @@ class CallersTest {
       () -> assertThrows(AccessDeniedException.class, () -> Callers.owner(regularUser)));
   }
 
+  /** The owner is known by the id of the profile alone: the email of the token is not needed. */
   @Test
-  void ownerRefusesATokenWithoutAnEmail() {
+  void ownerNeedsNoEmailInTheToken() {
     JwtAuthenticationToken noEmail = token("USER", jwt -> jwt.claim("user_id", 7L));
 
-    assertThrows(AccessDeniedException.class, () -> Callers.owner(noEmail));
+    assertEquals(new Caller(7L, false), Callers.owner(noEmail));
   }
 
   /** The role of a token is its authority, and only the exact ROLE_ADMIN makes an admin. */

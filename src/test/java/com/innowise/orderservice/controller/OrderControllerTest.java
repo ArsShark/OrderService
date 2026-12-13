@@ -83,7 +83,7 @@ class OrderControllerTest {
     {"items": [{"itemId": 1, "quantity": 2}, {"itemId": 2, "quantity": 1}]}
     """;
 
-  private static final Caller BUYER = new Caller(7L, "buyer@example.com", false);
+  private static final Caller BUYER = new Caller(7L, false);
 
   @Autowired
   private MockMvc mockMvc;
@@ -162,7 +162,7 @@ class OrderControllerTest {
       .contentType(MediaType.APPLICATION_JSON)
       .content(VALID_ORDER_JSON)).andExpect(status().isCreated());
 
-    verify(orderFacade).create(eq(new Caller(1L, "admin@example.com", true)),
+    verify(orderFacade).create(eq(new Caller(1L, true)),
       any(OrderRequest.class));
   }
 
@@ -238,7 +238,7 @@ class OrderControllerTest {
 
   @Test
   void getByIdLetsAnAdminWithoutAProfileThrough() throws Exception {
-    when(orderFacade.getById(5L, new Caller(null, "admin@example.com", true)))
+    when(orderFacade.getById(5L, new Caller(null, true)))
       .thenReturn(order(5));
 
     mockMvc.perform(get("/api/orders/5").with(adminWithoutProfile()))
@@ -286,9 +286,9 @@ class OrderControllerTest {
       .thenReturn(pageOf());
 
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("createdFrom", "2026-11-01T00:00:00Z")
-      .param("createdBefore", "2026-11-08T00:00:00Z")
-      .param("statuses", "PENDING,PAID")
+      .param("startDate", "2026-11-01T00:00:00Z")
+      .param("endDate", "2026-11-08T00:00:00Z")
+      .param("status", "PENDING,PAID")
       .param("userId", "7")).andExpect(status().isOk());
 
     ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
@@ -304,7 +304,7 @@ class OrderControllerTest {
       .thenReturn(pageOf());
 
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("statuses", "PAID").param("statuses", "CANCELLED")).andExpect(status().isOk());
+      .param("status", "PAID").param("status", "CANCELLED")).andExpect(status().isOk());
 
     ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
     verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
@@ -374,15 +374,15 @@ class OrderControllerTest {
     mockMvc.perform(get("/api/orders").with(admin()).param("sort", "userEmail")).andExpectAll(
       status().isBadRequest(),
       content().string(not(containsString("userEmail"))));
-    mockMvc.perform(get("/api/orders").with(admin()).param("statuses", "PAID,BOGUS-STATUS"))
+    mockMvc.perform(get("/api/orders").with(admin()).param("status", "PAID,BOGUS-STATUS"))
       .andExpectAll(
         status().isBadRequest(),
-        jsonPath("$.detail").value("Invalid value of the parameter 'statuses'"),
+        jsonPath("$.detail").value("Invalid value of the parameter 'status'"),
         content().string(not(containsString("BOGUS-STATUS"))));
-    mockMvc.perform(get("/api/orders").with(admin()).param("createdFrom", "yesterday"))
+    mockMvc.perform(get("/api/orders").with(admin()).param("startDate", "yesterday"))
       .andExpectAll(
         status().isBadRequest(),
-        jsonPath("$.detail").value("Invalid value of the parameter 'createdFrom'"));
+        jsonPath("$.detail").value("Invalid value of the parameter 'startDate'"));
 
     verifyNoInteractions(orderFacade);
   }
@@ -390,10 +390,10 @@ class OrderControllerTest {
   @Test
   void getAllRejectsAnEmptyRangeWith400() throws Exception {
     mockMvc.perform(get("/api/orders").with(admin())
-      .param("createdFrom", "2026-11-08T00:00:00Z")
-      .param("createdBefore", "2026-11-08T00:00:00Z")).andExpectAll(
+      .param("startDate", "2026-11-08T00:00:00Z")
+      .param("endDate", "2026-11-08T00:00:00Z")).andExpectAll(
       status().isBadRequest(),
-      jsonPath("$.detail").value("createdFrom must be before createdBefore"));
+      jsonPath("$.detail").value("startDate must be before endDate"));
 
     verifyNoInteractions(orderFacade);
   }
@@ -407,6 +407,59 @@ class OrderControllerTest {
     verifyNoInteractions(orderFacade);
   }
 
+  // ---- the orders of one user (admin)
+
+  @Test
+  void getByUserAsksForTheOrdersOfThatUserWithTheFilters() throws Exception {
+    when(orderFacade.findAll(any(OrderFilter.class), any(Pageable.class)))
+      .thenReturn(pageOf(order(1)));
+
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("startDate", "2026-11-01T00:00:00Z")
+      .param("status", "PAID")).andExpectAll(
+      status().isOk(),
+      jsonPath("$.content.length()").value(1),
+      jsonPath("$.size").value(20));
+
+    ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
+    verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
+    assertEquals(new OrderFilter(Instant.parse("2026-11-01T00:00:00Z"), null,
+      Set.of(OrderStatus.PAID), 7L), filter.getValue());
+  }
+
+  @Test
+  void getByUserTakesTheUserFromThePathAndNotFromTheQuery() throws Exception {
+    when(orderFacade.findAll(any(OrderFilter.class), any(Pageable.class)))
+      .thenReturn(pageOf());
+
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("userId", "99")).andExpect(status().isOk());
+
+    ArgumentCaptor<OrderFilter> filter = ArgumentCaptor.forClass(OrderFilter.class);
+    verify(orderFacade).findAll(filter.capture(), any(Pageable.class));
+    assertEquals(7L, filter.getValue().userId());
+  }
+
+  @Test
+  void getByUserIsForAnAdminOnlyAndAUserGets403EvenForHisOwnId() throws Exception {
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(user())).andExpectAll(
+      status().isForbidden(),
+      jsonPath("$.detail").value("Access is denied"));
+
+    verifyNoInteractions(orderFacade);
+  }
+
+  @Test
+  void getByUserRejectsAnIdThatIsNotANumberAndAnEmptyRange() throws Exception {
+    mockMvc.perform(get("/api/orders/user/{userId}", "abc").with(admin()))
+      .andExpect(status().isBadRequest());
+    mockMvc.perform(get("/api/orders/user/{userId}", 7).with(admin())
+      .param("startDate", "2026-11-08T00:00:00Z")
+      .param("endDate", "2026-11-01T00:00:00Z")).andExpect(status().isBadRequest());
+
+    verifyNoInteractions(orderFacade);
+  }
+
   // ---- own orders
 
   @Test
@@ -415,7 +468,7 @@ class OrderControllerTest {
       .thenReturn(pageOf(order(1)));
 
     mockMvc.perform(get("/api/orders/my").with(user())
-      .param("statuses", "PAID")).andExpectAll(
+      .param("status", "PAID")).andExpectAll(
       status().isOk(),
       jsonPath("$.content.length()").value(1));
 
@@ -559,7 +612,7 @@ class OrderControllerTest {
     mockMvc.perform(delete("/api/orders/5").with(adminWithoutProfile()))
       .andExpect(status().isNoContent());
 
-    verify(orderFacade).delete(5L, new Caller(null, "admin@example.com", true));
+    verify(orderFacade).delete(5L, new Caller(null, true));
   }
 
   // ---- the chain in front of the controller

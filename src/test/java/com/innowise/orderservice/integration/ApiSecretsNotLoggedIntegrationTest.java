@@ -117,9 +117,9 @@ class ApiSecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       mockMvc.perform(as(patch("/api/orders/{id}/cancel", orderId), anna))
         .andExpect(status().isConflict());
       mockMvc.perform(as(get("/api/orders"), anna)).andExpect(status().isForbidden());
-      mockMvc.perform(get("/api/orders").param("statuses", "secret-status-value"))
+      mockMvc.perform(get("/api/orders").param("status", "secret-status-value"))
         .andExpect(status().isBadRequest());
-      mockMvc.perform(get("/api/orders").param("createdFrom", "secret-date-value"))
+      mockMvc.perform(get("/api/orders").param("startDate", "secret-date-value"))
         .andExpect(status().isBadRequest());
       mockMvc.perform(get("/api/orders").param("sort", "secret-sort-property"))
         .andExpect(status().isBadRequest());
@@ -146,6 +146,7 @@ class ApiSecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       // The User Service is down: five failures open the breaker, the sixth call is refused by it.
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(503);
+      flushRedis();
       for (int i = 0; i < 6; i++) {
         mockMvc.perform(as(get("/api/orders/{id}", orderId), anna)).andExpect(status().isOk());
       }
@@ -153,11 +154,13 @@ class ApiSecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(401);
       userServiceCircuitBreaker.transitionToHalfOpenState();
+      flushRedis();
       mockMvc.perform(as(get("/api/orders/{id}", orderId), anna)).andExpect(status().isOk());
       // Back to normal.
       UserServiceStub.reset();
       UserServiceStub.respondWithUser(ANNA_EMAIL, 7, FIRST_NAME, SURNAME);
       userServiceCircuitBreaker.reset();
+      flushRedis();
       mockMvc.perform(as(get("/api/orders/{id}", orderId), anna)).andExpect(status().isOk());
 
       assertAll(

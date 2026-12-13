@@ -74,12 +74,10 @@ public class OrderService {
   @Transactional
   public OrderResponse create(Caller caller, OrderRequest request) {
     Objects.requireNonNull(caller.userId(), "an order needs the id of its owner");
-    Objects.requireNonNull(caller.email(), "an order needs the email of its owner");
     Map<Long, Item> items = loadItems(request.items());
 
     Order order = new Order();
     order.setUserId(caller.userId());
-    order.setUserEmail(caller.email());
     for (OrderItemRequest line : request.items()) {
       Item item = items.get(line.itemId());
       order.addItem(orderMapper.toLine(line, item, item.getPrice()));
@@ -207,7 +205,7 @@ public class OrderService {
    * CANCELLED        no change, WARN (no refund)     ignored (late)
    * </pre>
    *
-   * @param event the event {@code CREATE_PAYMENT}
+   * @param event the event {@code PAYMENT_COMPLETED}
    * @return what was done with the event
    * @throws InvalidPaymentEventException if the order id, the payer, the status or the amount of
    *   the event is missing or the amount is not a number (nothing is read from the database then)

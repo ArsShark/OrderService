@@ -48,6 +48,7 @@ class ControllerMethodSecurityTest {
       "create", AccessRules.ANY_ROLE,
       "getById", AccessRules.ANY_ROLE,
       "getAll", AccessRules.ADMIN_ONLY,
+      "getByUser", AccessRules.ADMIN_ONLY,
       "getMy", AccessRules.ANY_ROLE,
       "update", AccessRules.ANY_ROLE,
       "cancel", AccessRules.ANY_ROLE,
@@ -60,7 +61,7 @@ class ControllerMethodSecurityTest {
   void theTableCoversEveryHandlerOfTheControllers() {
     assertAll(
       () -> assertEquals(5, handlerMethods(ItemController.class).size()),
-      () -> assertEquals(7, handlerMethods(OrderController.class).size()));
+      () -> assertEquals(8, handlerMethods(OrderController.class).size()));
   }
 
   private static Map<String, String> rulesOf(Class<?> controller) {

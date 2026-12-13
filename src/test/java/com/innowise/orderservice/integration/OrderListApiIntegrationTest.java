@@ -102,43 +102,43 @@ class OrderListApiIntegrationTest extends AbstractIntegrationTest {
   void theCreationRangeIncludesItsStartAndExcludesItsEnd() throws Exception {
     assertAll(
       () -> assertEquals(List.of(5L, 4L, 3L, 2L),
-        idsOf(get("/api/orders").param("createdFrom", day(1).toString()))),
+        idsOf(get("/api/orders").param("startDate", day(1).toString()))),
       () -> assertEquals(List.of(2L, 1L),
-        idsOf(get("/api/orders").param("createdBefore", day(2).toString()))),
+        idsOf(get("/api/orders").param("endDate", day(2).toString()))),
       () -> assertEquals(List.of(3L, 2L),
         idsOf(get("/api/orders")
-          .param("createdFrom", day(1).toString())
-          .param("createdBefore", day(3).toString()))),
+          .param("startDate", day(1).toString())
+          .param("endDate", day(3).toString()))),
       // One second before the start of order 2, and one second after it.
       () -> assertEquals(List.of(5L, 4L, 3L, 2L),
-        idsOf(get("/api/orders").param("createdFrom", day(1).minusSeconds(1).toString()))),
+        idsOf(get("/api/orders").param("startDate", day(1).minusSeconds(1).toString()))),
       () -> assertEquals(List.of(5L, 4L, 3L),
-        idsOf(get("/api/orders").param("createdFrom", day(1).plusSeconds(1).toString()))));
+        idsOf(get("/api/orders").param("startDate", day(1).plusSeconds(1).toString()))));
   }
 
   @Test
   void anEmptyOrReversedRangeIsA400() throws Exception {
     String same = day(2).toString();
 
-    mockMvc.perform(get("/api/orders").param("createdFrom", same).param("createdBefore", same))
+    mockMvc.perform(get("/api/orders").param("startDate", same).param("endDate", same))
       .andExpectAll(
         status().isBadRequest(),
         problemJson(),
-        jsonPath("$.detail").value("createdFrom must be before createdBefore"));
+        jsonPath("$.detail").value("startDate must be before endDate"));
     mockMvc.perform(get("/api/orders")
-        .param("createdFrom", day(3).toString()).param("createdBefore", day(1).toString()))
+        .param("startDate", day(3).toString()).param("endDate", day(1).toString()))
       .andExpect(status().isBadRequest());
   }
 
   @Test
   void statusesAcceptACommaSeparatedListAndRepeatedValues() throws Exception {
     assertAll(
-      () -> assertEquals(List.of(2L), idsOf(get("/api/orders").param("statuses", "CANCELLED"))),
+      () -> assertEquals(List.of(2L), idsOf(get("/api/orders").param("status", "CANCELLED"))),
       () -> assertEquals(List.of(5L, 4L),
-        idsOf(get("/api/orders").param("statuses", "PAID,PAYMENT_FAILED"))),
+        idsOf(get("/api/orders").param("status", "PAID,PAYMENT_FAILED"))),
       () -> assertEquals(List.of(4L, 2L),
-        idsOf(get("/api/orders").param("statuses", "PAID").param("statuses", "CANCELLED"))),
-      () -> assertEquals(List.of(3L, 1L), idsOf(get("/api/orders").param("statuses", "PENDING"))));
+        idsOf(get("/api/orders").param("status", "PAID").param("status", "CANCELLED"))),
+      () -> assertEquals(List.of(3L, 1L), idsOf(get("/api/orders").param("status", "PENDING"))));
   }
 
   @Test
@@ -150,12 +150,32 @@ class OrderListApiIntegrationTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void anAdminListsTheOrdersOfOneUserByThePathWithTheSameFilters() throws Exception {
+    assertAll(
+      () -> assertEquals(List.of(5L, 3L), idsOf(get("/api/orders/user/{userId}", 8))),
+      () -> assertEquals(List.of(5L), idsOf(get("/api/orders/user/{userId}", 8)
+        .param("startDate", day(3).toString()))),
+      () -> assertEquals(List.of(5L), idsOf(get("/api/orders/user/{userId}", 8)
+        .param("status", "PAYMENT_FAILED"))),
+      () -> assertEquals(List.of(4L, 2L, 1L), idsOf(get("/api/orders/user/{userId}", 7))),
+      () -> assertEquals(List.of(), idsOf(get("/api/orders/user/{userId}", 12345))));
+  }
+
+  @Test
+  void aUserCannotListTheOrdersOfAnotherUserNorHisOwnByThePath() throws Exception {
+    mockMvc.perform(as(get("/api/orders/user/{userId}", 8), ANNA))
+      .andExpect(status().isForbidden());
+    mockMvc.perform(as(get("/api/orders/user/{userId}", 7), ANNA))
+      .andExpect(status().isForbidden());
+  }
+
+  @Test
   void everyFilterNarrowsTheResultAtTheSameTime() throws Exception {
     // Anna, pending or cancelled, from day 1 on: only the cancelled order of day 1.
     assertEquals(List.of(2L), idsOf(get("/api/orders")
       .param("userId", "7")
-      .param("statuses", "PENDING,CANCELLED")
-      .param("createdFrom", day(1).toString())));
+      .param("status", "PENDING,CANCELLED")
+      .param("startDate", day(1).toString())));
   }
 
   @ParameterizedTest(name = "{0}")
@@ -171,9 +191,9 @@ class OrderListApiIntegrationTest extends AbstractIntegrationTest {
 
   static Stream<Arguments> badParameters() {
     return Stream.of(
-      Arguments.of("statuses", "SHIPPED"),
-      Arguments.of("createdFrom", "yesterday"),
-      Arguments.of("createdBefore", "2026-11-03"),
+      Arguments.of("status", "SHIPPED"),
+      Arguments.of("startDate", "yesterday"),
+      Arguments.of("endDate", "2026-11-03"),
       Arguments.of("userId", "abc"));
   }
 
@@ -250,11 +270,11 @@ class OrderListApiIntegrationTest extends AbstractIntegrationTest {
   void theListOfAUserTakesTheSameFiltersPagesAndSorting() throws Exception {
     assertAll(
       () -> assertEquals(List.of(4L), idsOf(as(get("/api/orders/my")
-        .param("statuses", "PAID"), ANNA))),
+        .param("status", "PAID"), ANNA))),
       () -> assertEquals(List.of(4L, 2L), idsOf(as(get("/api/orders/my")
-        .param("createdFrom", day(1).toString()), ANNA))),
+        .param("startDate", day(1).toString()), ANNA))),
       () -> assertEquals(List.of(2L, 1L), idsOf(as(get("/api/orders/my")
-        .param("createdBefore", day(2).toString()), ANNA))),
+        .param("endDate", day(2).toString()), ANNA))),
       () -> assertEquals(List.of(1L), idsOf(as(get("/api/orders/my")
         .param("size", "2").param("page", "1").param("sort", "id,desc"), ANNA))),
       () -> assertEquals(List.of(2L, 4L, 1L),

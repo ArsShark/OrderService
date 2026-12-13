@@ -47,7 +47,7 @@ class PaymentEventListenerTest {
 
   @Test
   void anEventOfTheKnownTypeIsHandedToTheService() {
-    PaymentEvent event = event(PaymentEvent.CREATE_PAYMENT);
+    PaymentEvent event = event(PaymentEvent.PAYMENT_COMPLETED);
 
     listener.onPaymentEvent(record(event));
 
@@ -70,7 +70,7 @@ class PaymentEventListenerTest {
 
   @Test
   void aRefusalOfTheServiceIsNotSwallowedSoTheErrorHandlerSeesIt() {
-    PaymentEvent event = event(PaymentEvent.CREATE_PAYMENT);
+    PaymentEvent event = event(PaymentEvent.PAYMENT_COMPLETED);
     InvalidPaymentEventException refusal = new InvalidPaymentEventException("broken");
     when(orderService.applyPaymentResult(event)).thenThrow(refusal);
 

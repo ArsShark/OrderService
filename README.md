@@ -44,6 +44,8 @@ The profile `local` is the default (`spring.profiles.default`); the container se
 | `USER_SERVICE_URI` | `http://localhost:8082` | internal address of the User Service (never the API Gateway) |
 | `AUTH_JWKS_URI` | `http://localhost:8081/.well-known/jwks.json` | internal address of the key set of the Authentication Service (never the API Gateway) |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | address of the Kafka broker |
+| `REDIS_HOST`, `REDIS_PORT` | `localhost`, `6379` (`redis`, `6379` in the `docker` profile) | the Redis of the cache of the user profiles |
+| `CACHE_USERS_TTL` | `10m` | how long a user profile stays in the cache |
 | `JWT_ISSUER` | `authentication-service` | the issuer that a token must have; the same value as in the Authentication Service |
 
 The circuit breaker of the calls to the User Service is configured with
@@ -80,7 +82,7 @@ port. They need no token, because the kubelet has none, and they answer only
 
 - **Liveness never looks at a store.** An outage of PostgreSQL must not restart the pods: a
   restart would not repair it.
-- **Readiness includes PostgreSQL**, because the service cannot answer without it. The User Service is not part of it (an order is returned without its owner when the User Service is down, behind the circuit breaker), and neither is Kafka (the listener reconnects by itself, and the consumer of the events is idempotent).
+- **Readiness includes PostgreSQL**, because the service cannot answer without it. Redis is not part of it either (the cache fails open). The User Service is not part of it (an order is returned without its owner when the User Service is down, behind the circuit breaker), and neither is Kafka (the listener reconnects by itself, and the consumer of the events is idempotent).
 - Only these two paths are open (`GET` only). Every other path of Actuator, `/actuator/health`
   included, is not exposed and is denied by the security chain like any unknown path. The
   Gateway does not route `/actuator`.
@@ -115,7 +117,8 @@ works, but the log shows connection warnings and no payment event is read.
 Every endpoint needs an access token, so the Authentication Service (port 8081) must be
 running: the service reads its key set on the first request with a token. The orders also need
 the User Service (port 8082) to show the owner; without it an order is still returned, with
-`userInfoAvailable = false`.
+`userInfoAvailable = false`. A Redis (port 6379) holds the cache of the owners; without it the
+cache is skipped (it fails open) and every read asks the User Service.
 
 ## Run with Docker
 
@@ -141,6 +144,7 @@ service. Variables set in the shell win over `.env`.
 | `JWT_ISSUER` | `authentication-service` | the issuer of the tokens; the same value as in the Authentication Service |
 | `AUTH_JWKS_URI` | `http://host.docker.internal:8081/.well-known/jwks.json` | the key set of the Authentication Service |
 | `USER_SERVICE_URI` | `http://host.docker.internal:8082` | the User Service |
+| `CACHE_USERS_TTL` | `10m` | how long a user profile stays in the Redis cache (the Redis is the service `redis` of this file) |
 
 The application connects to the broker when it starts, so the broker is in this file and the
 application waits until it is healthy. The Payment Service is not part of this file, so nothing
@@ -184,7 +188,7 @@ docker compose down -v     # also deletes the database volume
 Liquibase creates the schema on startup (`src/main/resources/db/changelog`).
 
 - `items`: `id`, `name`, `price`, `deleted` (soft delete). Managed by an admin.
-- `orders`: `id`, `user_id`, `user_email`, `status`, `total_price`, `deleted` (soft delete),
+- `orders`: `id`, `user_id`, `status`, `total_price`, `deleted` (soft delete),
   `version` (optimistic locking).
   `user_id` is a plain value: the user lives in the User Service.
 - `order_items`: `id`, `order_id`, `item_id`, `quantity`, `unit_price`. `unit_price` is a copy of
@@ -216,17 +220,19 @@ Three beans, so that an HTTP call never holds a database connection:
 ```
 OrderFacade            no transaction; the entry point of the controllers
   |- OrderService      @Transactional (read-only by default); the database only
-  `- UserInfoResolver  circuit breaker + UserServiceClient; asks the User Service
+  `- UserInfoResolver  never throws because of the User Service
+       `- UserProfileCache   Redis (@Cacheable) in front of the circuit breaker and the client
 ```
 
-`OrderFacade` first lets `OrderService` do its work and commit, then asks the User Service for
-the owner of the order. Every answer except the deletion has the owner: `user` and
+`OrderFacade` first lets `OrderService` do its work and commit, then asks for the owner of the
+order by the `user_id` of the order (`GET /internal/users/{id}` of the User Service), so a
+changed email of the user does not matter. Every answer except the deletion has the owner: `user` and
 `userInfoAvailable`.
 
 | Situation | `user` | `userInfoAvailable` |
 |---|---|---|
 | the profile is found | the profile (`id`, `name`, `surname`, `email`) | `true` |
-| nobody has this email (404) | `null` | `true` |
+| nobody has this id (404) | `null` | `true` |
 | the User Service cannot answer (down, slow, refused key, open breaker) | `null` | `false` |
 
 An order that is saved stays saved and is returned complete; a failed lookup does not become an
@@ -239,7 +245,7 @@ error, because an error would invite the client to send the same `POST` again.
 - **Replacing lines.** The line of an item that stays is updated in place; only lines of other
   items are removed and added. Hibernate runs inserts before deletes, so deleting and adding the
   line of the same item in one flush would break `UNIQUE (order_id, item_id)`.
-- **Ownership.** `OrderService` works with a `Caller` (user id, email, admin flag). An order of
+- **Ownership.** `OrderService` works with a `Caller` (user id, admin flag). An order of
   somebody else is the same "not found" as a missing one. A `PAID` order cannot be edited or
   cancelled; only an admin deletes it.
 - **Status transitions** are methods of `Order` (`cancel`, `markPaid`, `markPaymentFailed`); the
@@ -248,7 +254,7 @@ error, because an error would invite the client to send the same `POST` again.
   alone does not touch the row of the order (the collection is the inverse side), so `@Version`
   would not notice it; the lock makes a payment and an update of the lines wait for each other.
 - **Circuit breaker** (Resilience4j, core module, built in code). Only "the User Service cannot
-  answer" counts as a failure; an unknown email is a normal answer. Every change of state is
+  answer" counts as a failure; an unknown id is a normal answer. Every change of state is
   logged. A page of orders asks once for every distinct owner and stops at the first failure.
 - **Limits of the request:** at most 50 lines, 1 to 1000 pieces per line, no item twice, item
   price up to 99999.99, so a total always fits into `NUMERIC(12,2)`.
@@ -272,18 +278,20 @@ are `application/problem+json` (RFC 9457); a validation failure is a 400 with an
 | `POST /api/items`, `PUT /api/items/{id}`, `DELETE /api/items/{id}` | admin | 201 (`Location`), 200, 204 | 400, 403, 404 |
 
 - **Owner.** A new order belongs to the profile of the token (`user_id`); the body has no owner.
-  Its `userEmail` is the `email` claim. A token without `user_id` or `email` cannot place an
-  order or list "my" orders (403), also when it is an admin's: an order needs an owner.
+  A token without `user_id` cannot place an order or list "my" orders (403), also when it is an
+  admin's: an order needs an owner. The email of the token is not used.
 - **Lists.** `page` (from 0), `size` (default 20, at most 100) and `sort=<property>,<asc|desc>`.
   The orders are sorted by `createdAt,desc` unless asked otherwise, the items by `id`. The
   sortable properties are `status`, `totalPrice`, `userId`, `createdAt`, `updatedAt` for the
   orders and `name`, `price`, `createdAt`, `updatedAt` for the items; `id` is always the last key.
   The answer is `{content, page, size, totalElements, totalPages}`.
-- **Filters of the orders.** `createdFrom` and `createdBefore` are ISO-8601 instants
-  (`2026-11-01T00:00:00Z`) and make the half-open range `[createdFrom, createdBefore)`; a range
-  that is empty (`createdFrom` not before `createdBefore`) is a 400. `statuses` is a list
-  (`statuses=PENDING,PAID` or the parameter repeated). `userId` is for the admin's list only;
-  `/my` ignores it, the owner is always the caller.
+- **Filters of the orders.** `startDate` and `endDate` are ISO-8601 instants
+  (`2026-11-01T00:00:00Z`) and make the half-open range `[startDate, endDate)`: an order created
+  exactly at `startDate` is in, one created exactly at `endDate` is out. A range that is empty
+  (`startDate` not before `endDate`) is a 400. `status` is a list (`status=PENDING,PAID` or the
+  parameter repeated). `userId` is for the admin's list only; `/my` ignores it, the owner is
+  always the caller. The admin can also ask for the orders of one user by the path,
+  `GET /api/orders/user/{userId}`, with the same filters, paging and sorting.
 - **Location.** The `Location` of a created resource is built from the request URL, so behind
   the API Gateway it points to the Gateway (`server.forward-headers-strategy: framework`).
 
@@ -298,7 +306,7 @@ The role comes from the claim `role` (only the exact `ADMIN` and `USER` count).
   and denies everything else (401 without a token, 403 with one, also for unknown paths). Every
   controller method repeats its role with `@PreAuthorize`, and a test fails when a method has
   none.
-- **Whose order.** The controller builds a `Caller` (profile, email, admin or not) from the
+- **Whose order.** The controller builds a `Caller` (profile, admin or not) from the
   token; the service decides: a user reaches only his own orders, and an order of somebody else
   is the same 404 as a missing one. An admin reaches every order.
 - 401 and 403 have constant texts (`Authentication is required`, `Access is denied`); every kind
@@ -306,9 +314,9 @@ The role comes from the claim `role` (only the exact `ADMIN` and `USER` count).
 
 ## Payment events (Kafka)
 
-When a client pays an order in the Payment Service, that service saves the payment and writes the
-event `CREATE_PAYMENT` to the topic `payment-events`. This service reads it and moves the order
-to `PAID` or `PAYMENT_FAILED`.
+When the Payment Service has the result of a payment (`SUCCESS` or `FAILED`), it writes the event
+`PAYMENT_COMPLETED` to the topic `payment-events`. This service reads it and moves the order to
+`PAID` or `PAYMENT_FAILED`.
 
 ```
 Payment Service --(key = order id, JSON)--> [payment-events, 3 partitions] --> PaymentEventListener
@@ -323,7 +331,7 @@ The event (the Payment Service pins the same JSON in its tests, `PaymentEventTes
 ```json
 {
   "eventId": "4d1f8f3e-0c0b-3b52-9c7e-1f6a2d9b7a10",
-  "eventType": "CREATE_PAYMENT",
+  "eventType": "PAYMENT_COMPLETED",
   "paymentId": "65f0c0ffee0123456789abcd",
   "orderId": 5,
   "userId": 7,
@@ -391,10 +399,11 @@ docker compose -f <path to PaymentService>\docker-compose.yml exec kafka /opt/ka
 
 - A `POST` whose answer is lost and is sent again creates a second order: there is no
   idempotency key.
-- The owner is looked up by the email that the order stored when it was created. If an admin
-  changes the email of a profile in the User Service (the login in the Authentication Service
-  does not change), the lookup finds nobody and the order shows `user = null` with
-  `userInfoAvailable = true`.
+- A profile is cached in Redis for `CACHE_USERS_TTL` (10 minutes by default): a changed name or
+  email shows up in the orders after at most that time, and the cache holds the name and the
+  email of the owner as plain JSON (keep Redis on the internal network, as in the Compose files).
+  Only found profiles are cached; "nobody has this id" and "the service cannot answer" are not.
+  A cached profile is served even when the circuit breaker is open.
 - The state of the circuit breaker lives in the memory of one instance; every replica judges the
   User Service on its own.
 - When the first lookup of a page fails, the rest of the page has no user data either, although
@@ -402,8 +411,6 @@ docker compose -f <path to PaymentService>\docker-compose.yml exec kafka /opt/ka
   service would otherwise cost one timeout per owner.
 - A token lives 15 minutes and cannot be revoked: a user that is deactivated or deleted in the
   User Service can still use a token that he already has until it expires.
-- The email of a token is the login of the Authentication Service. If an admin changes the email
-  of a profile, a new order stores the old one and the owner lookup finds nobody.
 - A 401 has no `WWW-Authenticate` header (RFC 9110 asks for one), as in the other services.
 - The payment of an order is started by the client in the Payment Service, which does not check
   the order. This service checks the event afterwards: an event of another payer or with another
@@ -455,6 +462,7 @@ Every public method of the service layer has unit tests (plain Mockito, no Sprin
 | `OrderFacade` (the same methods, with the owner of the order) | `OrderFacadeTest` | `OrderOwnerDataApiIntegrationTest` |
 | `ItemService` (`create`, `getById`, `getAll`, `update`, `delete`) | `ItemServiceTest` | `ItemApiIntegrationTest` |
 | `UserInfoResolver`, `UserServiceClient` (the User Service, the breaker) | `UserInfoResolverTest`, `UserServiceClientTest` | `OrderOwnerDataApiIntegrationTest` |
+| `UserProfileCache`, `CacheConfig` (Redis) | `CacheConfigTest`, `FailOpenCacheErrorHandlerTest` | `UserProfileCacheIntegrationTest` (a miss calls the User Service, a hit does not, only found profiles are cached, an open breaker with an empty and with a warm cache) |
 | `PriceCalculator`, `Caller` | `PriceCalculatorTest`, `CallerTest` | `OrderApiIntegrationTest` (prices) |
 | `OrderService.applyPaymentResult` (the payment events) | `OrderServiceTest` | `PaymentEventConsumerIntegrationTest`, `PaymentEventCancelRaceIntegrationTest` |
 | `PaymentEventListener`, `PaymentEvent`, the error handling and the topics | `PaymentEventListenerTest`, `PaymentEventTest`, `KafkaErrorHandlingConfigTest`, `KafkaTopicConfigTest` | `PaymentEventConsumerIntegrationTest`, `KafkaTopicIntegrationTest` |

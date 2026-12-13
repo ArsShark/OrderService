@@ -16,17 +16,17 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Asks the User Service for the profile of a user by email
- * ({@code GET /internal/users/by-email}).
+ * Asks the User Service for the profile of a user by id
+ * ({@code GET /internal/users/{id}}).
  *
  * <p>There are exactly two kinds of answer. A profile is found, or the User Service says that
- * nobody has this email (404): both are normal and returned as an {@link Optional}. Everything
+ * nobody has this id (404): both are normal and returned as an {@link Optional}. Everything
  * else (no connection, a timeout, an error status, a refused key, a body without a profile) is a
  * {@link UserServiceUnavailableException}. The difference matters for the circuit breaker above:
  * only the second kind says that the service is in trouble.
  *
  * <p>The cause is logged with the status or the class name only: the messages of the HTTP client
- * hold the address with the email in the query string.
+ * hold the address of the User Service.
  */
 @Component
 public class UserServiceClient {
@@ -40,18 +40,18 @@ public class UserServiceClient {
   }
 
   /**
-   * Finds a profile by email. The User Service normalizes the email, so its case and surrounding
-   * spaces do not matter.
+   * Finds a profile by id. The id is the {@code user_id} of an order, so the lookup does not
+   * depend on the email of the user, which may change.
    *
-   * @param email the email of the user
-   * @return the profile, or empty if nobody has this email
+   * @param userId the id of the profile
+   * @return the profile, or empty if nobody has this id
    * @throws UserServiceUnavailableException if no usable answer came
    */
-  public Optional<UserInfo> findByEmail(String email) {
+  public Optional<UserInfo> findById(Long userId) {
     UserInfo user;
     try {
       user = restClient.get()
-        .uri("/internal/users/by-email?email={email}", email)
+        .uri("/internal/users/{id}", userId)
         .retrieve()
         .body(UserInfo.class);
     } catch (HttpClientErrorException.NotFound e) {

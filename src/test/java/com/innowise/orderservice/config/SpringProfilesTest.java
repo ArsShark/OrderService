@@ -49,7 +49,18 @@ class SpringProfilesTest {
         () -> assertEquals("http://user-service:8082",
             resolver.getProperty("app.user-service.base-uri")),
         () -> assertEquals("kafka:19092",
-            resolver.getProperty("spring.kafka.bootstrap-servers")));
+            resolver.getProperty("spring.kafka.bootstrap-servers")),
+        () -> assertEquals("redis", resolver.getProperty("spring.data.redis.host")),
+        () -> assertEquals("6379", resolver.getProperty("spring.data.redis.port")));
+  }
+
+  @Test
+  void localDefaultIsTheRedisOfTheHost() {
+    PropertySourcesPropertyResolver resolver = resolverFor(LOCAL_FILE, Map.of());
+
+    assertAll(
+        () -> assertEquals("localhost", resolver.getProperty("spring.data.redis.host")),
+        () -> assertEquals("6379", resolver.getProperty("spring.data.redis.port")));
   }
 
   @Test
@@ -67,7 +78,9 @@ class SpringProfilesTest {
         "DB_NAME", "orders",
         "AUTH_JWKS_URI", "http://auth.internal:9001/jwks",
         "USER_SERVICE_URI", "http://users.internal:9002",
-        "KAFKA_BOOTSTRAP_SERVERS", "broker.internal:9003"));
+        "KAFKA_BOOTSTRAP_SERVERS", "broker.internal:9003",
+        "REDIS_HOST", "cache.internal",
+        "REDIS_PORT", "6380"));
 
     assertAll(
         () -> assertEquals("jdbc:postgresql://db.internal:6543/orders",
@@ -77,7 +90,9 @@ class SpringProfilesTest {
         () -> assertEquals("http://users.internal:9002",
             resolver.getProperty("app.user-service.base-uri")),
         () -> assertEquals("broker.internal:9003",
-            resolver.getProperty("spring.kafka.bootstrap-servers")));
+            resolver.getProperty("spring.kafka.bootstrap-servers")),
+        () -> assertEquals("cache.internal", resolver.getProperty("spring.data.redis.host")),
+        () -> assertEquals("6380", resolver.getProperty("spring.data.redis.port")));
   }
 
   @Test
@@ -101,6 +116,17 @@ class SpringProfilesTest {
   @Test
   void theBaseConfigurationHasNoDatasourceUrl() {
     assertFalse(keysOf(BASE_FILE).contains("spring.datasource.url"));
+  }
+
+  @Test
+  void theBaseConfigurationHasNoRedisAddressButTheCacheSettings() {
+    PropertySourcesPropertyResolver resolver = resolverFor(BASE_FILE, Map.of());
+
+    assertAll(
+        () -> assertFalse(keysOf(BASE_FILE).contains("spring.data.redis.host")),
+        () -> assertFalse(keysOf(BASE_FILE).contains("spring.data.redis.port")),
+        () -> assertEquals("redis", resolver.getProperty("spring.cache.type")),
+        () -> assertEquals("10m", resolver.getProperty("app.cache.users-ttl")));
   }
 
   @Test

@@ -29,7 +29,8 @@ class SmokeIntegrationTest extends AbstractIntegrationTest {
       "create-order-items-table",
       "add-order-items-constraints",
       "create-order-items-indexes",
-      "add-orders-version"), applied);
+      "add-orders-version",
+      "drop-orders-user-email"), applied);
   }
 
   @Test

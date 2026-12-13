@@ -1,7 +1,7 @@
 package com.innowise.orderservice;
 
 /**
- * The JSON of the event {@code CREATE_PAYMENT} the way the Payment Service writes it, for the
+ * The JSON of the event {@code PAYMENT_COMPLETED} the way the Payment Service writes it, for the
  * tests that put an event into Kafka. The shape is the contract between the two services; the
  * Payment Service pins the same text in its own tests, so a change of one side that the other
  * cannot read fails a test in both repositories.
@@ -17,7 +17,7 @@ public final class PaymentEvents {
   private static final String TEMPLATE = """
     {
       "eventId": "%s",
-      "eventType": "CREATE_PAYMENT",
+      "eventType": "PAYMENT_COMPLETED",
       "paymentId": "%s",
       "orderId": %d,
       "userId": %d,

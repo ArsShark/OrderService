@@ -137,7 +137,6 @@ class OrderSpecificationsIntegrationTest extends AbstractIntegrationTest {
     clock.set(createdAt);
     Order order = new Order();
     order.setUserId(userId);
-    order.setUserEmail(OWNER_EMAIL);
     moveTo(order, status);
     order.setTotalPrice(new BigDecimal("10.00"));
     ids.put(name, orderRepository.saveAndFlush(order).getId());

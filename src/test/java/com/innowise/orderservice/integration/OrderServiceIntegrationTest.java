@@ -55,9 +55,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class OrderServiceIntegrationTest extends AbstractIntegrationTest {
 
-  private static final Caller OWNER = new Caller(7L, OWNER_EMAIL, false);
-  private static final Caller STRANGER = new Caller(8L, "other@example.com", false);
-  private static final Caller ADMIN = new Caller(1L, "admin@example.com", true);
+  private static final Caller OWNER = new Caller(7L, false);
+  private static final Caller STRANGER = new Caller(8L, false);
+  private static final Caller ADMIN = new Caller(1L, true);
   private static final OrderFilter ANY = new OrderFilter(null, null, null, null);
 
   @Autowired
@@ -93,8 +93,6 @@ class OrderServiceIntegrationTest extends AbstractIntegrationTest {
         created.items().stream().map(item -> item.itemName()).toList()),
       () -> assertEquals(1L, countRows("orders")),
       () -> assertEquals(2L, countRows("order_items")),
-      () -> assertEquals(OWNER_EMAIL, jdbcTemplate.queryForObject(
-        "SELECT user_email FROM orders WHERE id = ?", String.class, created.id())),
       () -> assertEquals(List.of(new BigDecimal("49.90"), new BigDecimal("19.90")),
         jdbcTemplate.queryForList(
           "SELECT unit_price FROM order_items ORDER BY item_id", BigDecimal.class)));

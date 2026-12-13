@@ -71,13 +71,13 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
       () -> assertEquals(1, UserServiceStub.requestsReceived()),
       () -> assertEquals(UserServiceStub.KEY,
         UserServiceStub.requests().get(0).getHeader("X-Internal-Key")),
-      () -> assertEquals(ANNA_EMAIL,
-        UserServiceStub.requests().get(0).queryParameter("email").firstValue()));
+      () -> assertEquals(UserServiceStub.pathOf(7),
+        UserServiceStub.requests().get(0).getUrl()));
   }
 
   @Test
   void anOwnerThatNobodyKnowsIsAnAnswerAndNotAFailure() throws Exception {
-    // No stub: the stub server answers 404, which means "nobody has this email".
+    // No stub: the stub server answers 404, which means "nobody has this id".
     long orderId = placeOrder(mockMvc, ANNA, orderJson(1, 1));
 
     mockMvc.perform(as(get("/api/orders/{id}", orderId), ANNA)).andExpectAll(
@@ -160,12 +160,14 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
       jsonPath("$.userInfoAvailable").value(false));
     int afterRefusal = UserServiceStub.requestsReceived();
 
-    // The service is back; the breaker lets three probes through and closes.
+    // The service is back; the breaker lets three probes through and closes. A cached profile
+    // would answer without a probe, so the cache is emptied before every one of them.
     UserServiceStub.reset();
     UserServiceStub.respondWithUser(OWNER_EMAIL, 7, "Anna", "Petrova");
     userServiceCircuitBreaker.transitionToHalfOpenState();
     MvcResult lastProbe = null;
     for (int i = 0; i < 3; i++) {
+      flushRedis();
       lastProbe = mockMvc.perform(as(get("/api/orders/{id}", orderId), ANNA))
         .andExpect(status().isOk()).andReturn();
     }
@@ -191,6 +193,7 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
     placeOrder(mockMvc, ANNA, orderJson(1, 3));
     placeOrder(mockMvc, BORIS, orderJson(1, 1));
     placeOrder(mockMvc, BORIS, orderJson(1, 2));
+    flushRedis();
     int before = UserServiceStub.requestsReceived();
 
     MvcResult page = mockMvc.perform(get("/api/orders").param("sort", "id"))
@@ -233,33 +236,34 @@ class OrderOwnerDataApiIntegrationTest extends AbstractIntegrationTest {
     assertEquals(before, UserServiceStub.requestsReceived());
   }
 
+  /** The token may carry any email: the owner is looked up by the id stored in the order. */
   @Test
-  void anEmailWithAPlusSignReachesTheUserServiceUnchanged() throws Exception {
-    String email = "anna+shop@example.com";
-    UserServiceStub.respondWithUser(email, 7, "Anna", "Petrova");
-
-    mockMvc.perform(json(as(post("/api/orders"), userToken(7, email)), orderJson(1, 1)))
-      .andExpectAll(
-        status().isCreated(),
-        jsonPath("$.user.name").value("Anna"),
-        jsonPath("$.userInfoAvailable").value(true));
-  }
-
-  @Test
-  void theOwnerIsLookedUpByTheEmailThatTheOrderStoredNotByTheEmailOfTheCaller()
-      throws Exception {
+  void theOwnerIsLookedUpByTheIdOfTheOrderNotByTheEmailOfTheCaller() throws Exception {
     UserServiceStub.respondWithUser(ANNA_EMAIL, 7, "Anna", "Petrova");
     long orderId = placeOrder(mockMvc, ANNA, orderJson(1, 1));
     UserServiceStub.reset();
     UserServiceStub.respondWithUser(ANNA_EMAIL, 7, "Anna", "Petrova");
+    flushRedis();
 
-    // The same profile with another email in the token: the order still names the old one.
+    // The same profile with another email in the token: the lookup does not change.
     mockMvc.perform(as(get("/api/orders/{id}", orderId), userToken(7, "new-address@example.com")))
       .andExpectAll(
         status().isOk(),
         jsonPath("$.user.name").value("Anna"));
 
-    assertEquals(ANNA_EMAIL,
-      UserServiceStub.requests().get(0).queryParameter("email").firstValue());
+    assertEquals(UserServiceStub.pathOf(7), UserServiceStub.requests().get(0).getUrl());
+  }
+
+  /** An order is placed with a token that has no email at all: the profile id is enough. */
+  @Test
+  void anOrderCanBePlacedWithATokenThatHasNoEmail() throws Exception {
+    UserServiceStub.respondWithUser(ANNA_EMAIL, 7, "Anna", "Petrova");
+
+    mockMvc.perform(json(as(post("/api/orders"), ApiSupport.userTokenWithoutEmail(7)),
+        orderJson(1, 1)))
+      .andExpectAll(
+        status().isCreated(),
+        jsonPath("$.userId").value(7),
+        jsonPath("$.user.name").value("Anna"));
   }
 }

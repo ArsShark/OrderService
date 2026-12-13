@@ -18,12 +18,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Log hygiene, end to end: one run goes through every outcome of the call to the User Service
- * (found, nobody has the email, error status, refused key, open breaker, probes), then every
+ * (found, nobody has the id, error status, refused key, open breaker, probes), then every
  * secret of the run is searched for in everything that was logged. The run must also have written
  * the lines that are expected, so a capture that sees nothing cannot pass.
  *
- * <p>The messages of the HTTP client hold the address of the User Service with the email in the
- * query string, so a log line that printed an exception message would be caught here.
+ * <p>The messages of the HTTP client hold the address of the User Service, so a log line that
+ * printed an exception message would be caught here.
  */
 class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
 
@@ -37,8 +37,8 @@ class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
   @Test
   void neitherAnEmailNorAPersonalNameNorTheKeyReachesAnyLogLine() {
     long keyboard = insertItem("Keyboard", "49.90");
-    Caller owner = new Caller(7L, OWNER_EMAIL, false);
-    Caller other = new Caller(8L, OTHER_EMAIL, false);
+    Caller owner = new Caller(7L, false);
+    Caller other = new Caller(8L, false);
     OrderRequest request = new OrderRequest(List.of(new OrderItemRequest(keyboard, 1)));
     Map<String, String> secrets = new LinkedHashMap<>();
     secrets.put("owner email", OWNER_EMAIL);
@@ -51,11 +51,12 @@ class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       // Found.
       UserServiceStub.respondWithUser(OWNER_EMAIL, 7, FIRST_NAME, SURNAME);
       long orderId = facade.create(owner, request).id();
-      // Nobody has this email (no stub: the stub answers 404).
+      // Nobody has this id (no stub: the stub answers 404).
       facade.create(other, request);
       // The service is down: five failures open the breaker, the sixth call is refused by it.
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(503);
+      flushRedis();
       for (int i = 0; i < 6; i++) {
         facade.getById(orderId, owner);
       }
@@ -63,11 +64,13 @@ class SecretsNotLoggedIntegrationTest extends AbstractIntegrationTest {
       UserServiceStub.reset();
       UserServiceStub.respondWithStatus(401);
       userServiceCircuitBreaker.transitionToHalfOpenState();
+      flushRedis();
       facade.getById(orderId, owner);
       // Back to normal.
       UserServiceStub.reset();
       UserServiceStub.respondWithUser(OWNER_EMAIL, 7, FIRST_NAME, SURNAME);
       userServiceCircuitBreaker.reset();
+      flushRedis();
       facade.getById(orderId, owner);
 
       assertAll(

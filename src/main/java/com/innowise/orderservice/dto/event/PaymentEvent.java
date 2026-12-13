@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * The event {@code CREATE_PAYMENT} that the Payment Service sends to the topic
+ * The event {@code PAYMENT_COMPLETED} that the Payment Service sends to the topic
  * {@code payment-events} after it has saved a payment.
  *
  * <p>This is a CONTRACT between two services that share no code: the Payment Service has its own
@@ -16,7 +16,7 @@ import java.util.UUID;
  * {@code null}, not read as {@code 0}.
  *
  * @param eventId    id of the event; the same payment always gives the same id
- * @param eventType  the kind of the event; only {@link #CREATE_PAYMENT} is handled
+ * @param eventType  the kind of the event; only {@link #PAYMENT_COMPLETED} is handled
  * @param paymentId  id of the payment in the Payment Service (for the log)
  * @param orderId    id of the paid order
  * @param userId     id of the payer; it must be the owner of the order
@@ -37,5 +37,5 @@ public record PaymentEvent(
   @JsonFormat(shape = JsonFormat.Shape.STRING) Instant occurredAt) {
 
   /** The only kind of event of this topic for now. */
-  public static final String CREATE_PAYMENT = "CREATE_PAYMENT";
+  public static final String PAYMENT_COMPLETED = "PAYMENT_COMPLETED";
 }

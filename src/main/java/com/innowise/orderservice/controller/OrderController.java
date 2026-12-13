@@ -83,13 +83,32 @@ public class OrderController {
   @GetMapping
   @PreAuthorize(AccessRules.ADMIN_ONLY)
   public ResponseEntity<PageResponse<OrderDetailsResponse>> getAll(
-      @RequestParam(required = false) Instant createdFrom,
-      @RequestParam(required = false) Instant createdBefore,
-      @RequestParam(required = false) Set<OrderStatus> statuses,
+      @RequestParam(required = false) Instant startDate,
+      @RequestParam(required = false) Instant endDate,
+      @RequestParam(required = false) Set<OrderStatus> status,
       @RequestParam(required = false) Long userId,
       @PageableDefault(size = DEFAULT_PAGE_SIZE, sort = "createdAt",
           direction = Sort.Direction.DESC) Pageable pageable) {
-    OrderFilter filter = filterOf(createdFrom, createdBefore, statuses, userId);
+    OrderFilter filter = filterOf(startDate, endDate, status, userId);
+    return ResponseEntity.ok(
+        PageResponse.from(orderFacade.findAll(filter, SORT.apply(pageable))));
+  }
+
+  /**
+   * Returns a page of the orders of one user, with the same filters, page size and sorting as the
+   * list of everybody. Admin only; a user who has no orders (or does not exist) gets an empty
+   * page.
+   */
+  @GetMapping("/user/{userId}")
+  @PreAuthorize(AccessRules.ADMIN_ONLY)
+  public ResponseEntity<PageResponse<OrderDetailsResponse>> getByUser(
+      @PathVariable Long userId,
+      @RequestParam(required = false) Instant startDate,
+      @RequestParam(required = false) Instant endDate,
+      @RequestParam(required = false) Set<OrderStatus> status,
+      @PageableDefault(size = DEFAULT_PAGE_SIZE, sort = "createdAt",
+          direction = Sort.Direction.DESC) Pageable pageable) {
+    OrderFilter filter = filterOf(startDate, endDate, status, userId);
     return ResponseEntity.ok(
         PageResponse.from(orderFacade.findAll(filter, SORT.apply(pageable))));
   }
@@ -101,13 +120,13 @@ public class OrderController {
   @GetMapping("/my")
   @PreAuthorize(AccessRules.ANY_ROLE)
   public ResponseEntity<PageResponse<OrderDetailsResponse>> getMy(Authentication authentication,
-      @RequestParam(required = false) Instant createdFrom,
-      @RequestParam(required = false) Instant createdBefore,
-      @RequestParam(required = false) Set<OrderStatus> statuses,
+      @RequestParam(required = false) Instant startDate,
+      @RequestParam(required = false) Instant endDate,
+      @RequestParam(required = false) Set<OrderStatus> status,
       @PageableDefault(size = DEFAULT_PAGE_SIZE, sort = "createdAt",
           direction = Sort.Direction.DESC) Pageable pageable) {
     Caller owner = Callers.owner(authentication);
-    OrderFilter filter = filterOf(createdFrom, createdBefore, statuses, null);
+    OrderFilter filter = filterOf(startDate, endDate, status, null);
     return ResponseEntity.ok(PageResponse.from(
         orderFacade.findOwn(owner.userId(), filter, SORT.apply(pageable))));
   }
@@ -136,12 +155,16 @@ public class OrderController {
     return ResponseEntity.noContent().build();
   }
 
-  /** Builds the filter; an empty range is a mistake of the caller, not an empty page. */
-  private static OrderFilter filterOf(Instant createdFrom, Instant createdBefore,
-      Set<OrderStatus> statuses, Long userId) {
-    if (createdFrom != null && createdBefore != null && !createdFrom.isBefore(createdBefore)) {
+  /**
+   * Builds the filter from the query parameters {@code startDate}, {@code endDate} and
+   * {@code status}. The range is half-open: {@code startDate} is included and {@code endDate} is
+   * not. An empty range is a mistake of the caller, not an empty page.
+   */
+  private static OrderFilter filterOf(Instant startDate, Instant endDate,
+      Set<OrderStatus> status, Long userId) {
+    if (startDate != null && endDate != null && !startDate.isBefore(endDate)) {
       throw new InvalidDateRangeException();
     }
-    return new OrderFilter(createdFrom, createdBefore, statuses, userId);
+    return new OrderFilter(startDate, endDate, status, userId);
   }
 }

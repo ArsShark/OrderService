@@ -1,4 +1,4 @@
-# Order Service with its PostgreSQL and a Kafka broker.
+# Order Service with its PostgreSQL, a Redis (the cache of the user profiles) and a Kafka broker.
 # Usage: copy .env.example to .env, set DB_USERNAME, DB_PASSWORD and INTERNAL_API_KEY, then run
 # "docker compose up --build". The other services are not part of this file: the Authentication
 # Service (8081) and the User Service (8082) are expected on the host, see the README. The Payment
@@ -14,6 +14,8 @@ services:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       # The "docker" profile points the application to the hosts "postgres" and "kafka", which are
@@ -35,6 +37,9 @@ services:
       # the service names.
       AUTH_JWKS_URI: ${AUTH_JWKS_URI:-http://host.docker.internal:8081/.well-known/jwks.json}
       USER_SERVICE_URI: ${USER_SERVICE_URI:-http://host.docker.internal:8082}
+      # The profiles of the owners of orders are cached in Redis for this long; a changed profile
+      # shows up after at most this time. REDIS_HOST is "redis" in the "docker" profile.
+      CACHE_USERS_TTL: ${CACHE_USERS_TTL:-10m}
     # host.docker.internal is the host of the machine (the Authentication Service and the User
     # Service run there when this file is used alone).
     extra_hosts:
@@ -57,6 +62,16 @@ services:
       # "-h 127.0.0.1" forces a TCP connection. Without it pg_isready also succeeds on the
       # temporary server of the first start, which listens only on a Unix socket.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    # The cache of the user profiles. No volume and no published port: the entries are disposable
+    # and only the application in this project uses it.
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
